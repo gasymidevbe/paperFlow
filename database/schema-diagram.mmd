@@ -7,6 +7,7 @@ erDiagram
         VARCHAR role
         DATETIME created_at
         DATETIME updated_at
+        DATETIME deleted_at "nullable"
     }
 
     CUSTOMERS {
@@ -18,6 +19,7 @@ erDiagram
         VARCHAR address "nullable"
         DATETIME created_at
         DATETIME updated_at
+        DATETIME deleted_at "nullable"
     }
 
     CATEGORIES {
@@ -26,6 +28,7 @@ erDiagram
         TEXT description "nullable"
         DATETIME created_at
         DATETIME updated_at
+        DATETIME deleted_at "nullable"
     }
 
     PRODUCTS {
@@ -38,6 +41,7 @@ erDiagram
         INT stock_quantity
         DATETIME created_at
         DATETIME updated_at
+        DATETIME deleted_at "nullable"
     }
 
     ORDERS {
@@ -49,6 +53,7 @@ erDiagram
         VARCHAR status
         DATETIME created_at
         DATETIME updated_at
+        DATETIME deleted_at "nullable"
     }
 
     ORDER_LINES {
@@ -58,6 +63,7 @@ erDiagram
         INT quantity
         DECIMAL unit_price
         DECIMAL subtotal
+        DATETIME deleted_at "nullable"
     }
 
     CUSTOMERS ||--o{ ORDERS : places
