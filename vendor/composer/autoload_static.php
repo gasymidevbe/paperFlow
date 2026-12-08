@@ -11,14 +11,14 @@ class ComposerStaticInit4b3a253f57d31d773b6986822b8dc6cf
     );
 
     public static $prefixLengthsPsr4 = array (
-        'f' =>
+        'f' => 
         array (
             'flight\\' => 7,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'flight\\' =>
+        'flight\\' => 
         array (
             0 => __DIR__ . '/..' . '/flightphp/core/flight',
         ),
@@ -26,6 +26,7 @@ class ComposerStaticInit4b3a253f57d31d773b6986822b8dc6cf
 
     public static $classMap = array (
         'AuthController' => __DIR__ . '/../..' . '/app/controllers/AuthController.php',
+        'Authorization' => __DIR__ . '/../..' . '/app/middleware/Authorization.php',
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
         'Flight' => __DIR__ . '/..' . '/flightphp/core/flight/Flight.php',
         'UserRepository' => __DIR__ . '/../..' . '/app/repositories/UserRepository.php',

@@ -7,6 +7,7 @@ $baseDir = dirname($vendorDir);
 
 return array(
     'AuthController' => $baseDir . '/app/controllers/AuthController.php',
+    'Authorization' => $baseDir . '/app/middleware/Authorization.php',
     'Composer\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',
     'Flight' => $vendorDir . '/flightphp/core/flight/Flight.php',
     'UserRepository' => $baseDir . '/app/repositories/UserRepository.php',
