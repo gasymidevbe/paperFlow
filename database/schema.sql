@@ -1,23 +1,35 @@
 PRAGMA foreign_keys = ON;
 
--- On supprime dans l'ordre inverse des dépendances,
--- pour pouvoir relancer le script sans erreur.
+-- On supprime dans l'ordre inverse des dépendances.
 DROP TABLE IF EXISTS order_lines;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS products;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS customers;
 DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS roles;
+
+-- La table des rôles doit être créée avant users,
+-- puisque users y fait référence.
+CREATE TABLE roles (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL UNIQUE,      -- 'utilisateur', 'gestionnaire', 'administrateur'
+  label       TEXT NOT NULL,             -- libellé affiché
+  description TEXT,
+  created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE users (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   name          TEXT NOT NULL,
   email         TEXT NOT NULL UNIQUE,
   password      TEXT NOT NULL,
-  role          TEXT NOT NULL,
+  role_id       INTEGER NOT NULL DEFAULT 1,   -- par défaut : 'utilisateur'
   created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  deleted_at    TEXT DEFAULT NULL
+  deleted_at    TEXT DEFAULT NULL,
+  FOREIGN KEY (role_id) REFERENCES roles(id)
+    ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
 CREATE TABLE customers (
