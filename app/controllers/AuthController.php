@@ -77,11 +77,7 @@ class AuthController {
   }
 
   public static function showRegister() {
-    Flight::render('auth/register', [
-      'values' => ['nom'=>'','prenom'=>'','email'=>'','telephone'=>''],
-      'errors' => ['nom'=>'','prenom'=>'','email'=>'','password'=>'','confirm_password'=>'','telephone'=>''],
-      'success' => false
-    ]);
+    self::renderRegister();
   }
 
   public static function validateRegisterAjax() {
@@ -91,16 +87,7 @@ class AuthController {
       $pdo  = Flight::db();
       $repo = new UserRepository($pdo);
 
-      $req = Flight::request();
-
-      $input = [
-        'nom' => $req->data->nom,
-        'prenom' => $req->data->prenom,
-        'email' => $req->data->email,
-        'password' => $req->data->password,
-        'confirm_password' => $req->data->confirm_password,
-        'telephone' => $req->data->telephone,
-      ];
+      $input = Flight::request()->data->getData();
 
       $res = Validator::validateRegister($input, $repo);
 
@@ -110,6 +97,7 @@ class AuthController {
         'values' => $res['values'],
       ]);
     } catch (Throwable $e) {
+      error_log('Registration validation failed: ' . $e->getMessage());
       http_response_code(500);
       Flight::json([
         'ok' => false,
@@ -120,38 +108,30 @@ class AuthController {
   }
 
   public static function postRegister() {
-    $pdo  = Flight::db();
-    $repo = new UserRepository($pdo);
-    $svc  = new UserService($repo);
+    $data = Flight::request()->data->getData();
+    $name = is_string($data['name'] ?? null) ? trim($data['name']) : '';
+    $email = is_string($data['email'] ?? null) ? trim($data['email']) : '';
 
-    $req = Flight::request();
-
-    $input = [
-      'nom' => $req->data->nom,
-      'prenom' => $req->data->prenom,
-      'email' => $req->data->email,
-      'password' => $req->data->password,
-      'confirm_password' => $req->data->confirm_password,
-      'telephone' => $req->data->telephone,
-    ];
-
-    $res = Validator::validateRegister($input, $repo);
-
-    if ($res['ok']) {
-      $svc->register($res['values'], (string)$input['password']);
-      Flight::render('auth/register', [
-        'values' => ['nom'=>'','prenom'=>'','email'=>'','telephone'=>''],
-        'errors' => ['nom'=>'','prenom'=>'','email'=>'','password'=>'','confirm_password'=>'','telephone'=>''],
-        'success' => true
-      ]);
+    if (!self::hasValidCsrfToken($data['csrf_token'] ?? null)) {
+      unset($_SESSION['csrf_token']);
+      Flight::response()->status(400);
+      self::renderRegister('Le formulaire a expiré. Rechargez la page et réessayez.', $name, $email);
       return;
     }
 
-    Flight::render('auth/register', [
-      'values' => $res['values'],
-      'errors' => $res['errors'],
-      'success' => false
-    ]);
+    $repo = new UserRepository(Flight::db());
+    $res = Validator::validateRegister($data, $repo);
+
+    if (!$res['ok']) {
+      Flight::response()->status(422);
+      self::renderRegister(implode(' ', $res['errors']), $res['values']['name'], $res['values']['email']);
+      return;
+    }
+
+    $service = new UserService($repo);
+    $service->register($res['values'], $data['password']);
+    unset($_SESSION['csrf_token']);
+    self::renderRegister('', '', '', true);
   }
 
   private static function requireAuthentication() {
@@ -175,6 +155,20 @@ class AuthController {
     Flight::render('auth/login', [
       'csrfToken' => $_SESSION['csrf_token'],
       'error' => $error,
+    ]);
+  }
+
+  private static function renderRegister($error = '', $name = '', $email = '', $success = false) {
+    if (!isset($_SESSION['csrf_token'])) {
+      $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+
+    Flight::render('auth/inscription', [
+      'csrfToken' => $_SESSION['csrf_token'],
+      'error' => $error,
+      'name' => $name,
+      'email' => $email,
+      'success' => $success,
     ]);
   }
 

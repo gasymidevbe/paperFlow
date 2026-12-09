@@ -6,47 +6,35 @@ class Validator {
   }
 
   public static function validateRegister(array $input, UserRepository $repo = null) {
-    $errors = [
-      'nom' => '', 'prenom' => '', 'email' => '',
-      'password' => '', 'confirm_password' => '', 'telephone' => ''
-    ];
+    $name = is_string($input['name'] ?? null) ? trim($input['name']) : '';
+    $email = is_string($input['email'] ?? null) ? trim($input['email']) : '';
+    $password = is_string($input['password'] ?? null) ? $input['password'] : '';
+    $passwordConfirm = is_string($input['password_confirm'] ?? null) ? $input['password_confirm'] : '';
+    $values = ['name' => $name, 'email' => $email];
+    $errors = [];
 
-    $values = [
-      'nom' => trim((string)($input['nom'] ?? '')),
-      'prenom' => trim((string)($input['prenom'] ?? '')),
-      'email' => trim((string)($input['email'] ?? '')),
-      'telephone' => self::normalizeTelephone($input['telephone'] ?? ''),
-    ];
-
-    $password = (string)($input['password'] ?? '');
-    $confirm  = (string)($input['confirm_password'] ?? '');
-
-    if (mb_strlen($values['nom']) < 2) $errors['nom'] = "Le nom doit contenir au moins 2 caractères.";
-    if (mb_strlen($values['prenom']) < 2) $errors['prenom'] = "Le prénom doit contenir au moins 2 caractères.";
-
-    if ($values['email'] === '') $errors['email'] = "L'email est obligatoire.";
-    elseif (!filter_var($values['email'], FILTER_VALIDATE_EMAIL))
-      $errors['email'] = "L'email n'est pas valide (ex: nom@domaine.com).";
-
-    if (strlen($password) < 8) $errors['password'] = "Le mot de passe doit contenir au moins 8 caractères.";
-
-    if (strlen($confirm) < 8) $errors['confirm_password'] = "Veuillez confirmer le mot de passe (min 8 caractères).";
-    elseif ($password !== $confirm) {
-      $errors['confirm_password'] = "Les mots de passe ne correspondent pas.";
-      if ($errors['password'] === '') $errors['password'] = "Vérifiez le mot de passe et sa confirmation.";
+    if (mb_strlen($name) < 2 || mb_strlen($name) > 150) {
+      $errors[] = 'Le nom complet doit contenir entre 2 et 150 caractères.';
     }
 
-    $tel = $values['telephone'];
-    if (strlen($tel) < 8 || strlen($tel) > 15) $errors['telephone'] = "Le téléphone doit contenir entre 8 et 15 chiffres.";
-    elseif (!preg_match('/^[0-9]+$/', $tel)) $errors['telephone'] = "Le téléphone ne doit contenir que des chiffres.";
-
-    if ($repo && $errors['email'] === '' && $repo->emailExists($values['email'])) {
-      $errors['email'] = "Cet email est déjà utilisé.";
+    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+      $errors[] = 'Saisissez une adresse e-mail valide.';
+    } elseif ($repo && $repo->emailExists($email)) {
+      $errors[] = 'Cette adresse e-mail est déjà utilisée.';
     }
 
-    $ok = true;
-    foreach ($errors as $m) { if ($m !== '') { $ok = false; break; } }
+    if (strlen($password) < 8) {
+      $errors[] = 'Le mot de passe doit contenir au moins 8 caractères.';
+    }
 
-    return ['ok' => $ok, 'errors' => $errors, 'values' => $values];
+    if ($password !== $passwordConfirm) {
+      $errors[] = 'Les mots de passe ne correspondent pas.';
+    }
+
+    return [
+      'ok' => $errors === [],
+      'errors' => $errors,
+      'values' => $values,
+    ];
   }
 }

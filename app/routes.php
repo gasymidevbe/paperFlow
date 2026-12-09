@@ -13,6 +13,9 @@ Flight::route('POST /login', ['AuthController', 'postLogin']);
 Flight::route('POST /logout', ['AuthController', 'postLogout'])
     ->addMiddleware(Authorization::authenticated());
 
+Flight::route('GET /register', ['AuthController', 'showRegister']);
+Flight::route('POST /register', ['AuthController', 'postRegister']);
+
 Flight::route('GET /', ['AuthController', 'showDashboard'])
     ->addMiddleware(Authorization::authenticated());
 Flight::route('GET /dashboard.html', ['AuthController', 'showDashboard'])

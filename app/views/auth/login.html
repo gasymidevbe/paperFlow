@@ -21,6 +21,10 @@
                     </div>
                 <?php endif; ?>
 
+                <p class="text-body-secondary text-center mb-4">
+                    Vous n'avez pas encore de compte ? <a href="/register">S'inscrire</a>
+                </p>
+
                 <form method="post" action="/login">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
 
