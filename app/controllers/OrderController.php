@@ -279,6 +279,36 @@ class OrderController {
   private static function renderList(array $errors = []) {
     self::ensureCsrfToken();
 
+    $pdo = Flight::db();
+    $statuses = $pdo->query(
+      'SELECT DISTINCT status FROM orders WHERE 1 = 1' . self::activeOrderClause() . ' ORDER BY status'
+    )->fetchAll(PDO::FETCH_COLUMN);
+    $filters = [
+      'status' => is_string($_GET['status'] ?? null) ? trim($_GET['status']) : '',
+      'date_from' => is_string($_GET['date_from'] ?? null) ? trim($_GET['date_from']) : '',
+      'date_to' => is_string($_GET['date_to'] ?? null) ? trim($_GET['date_to']) : '',
+    ];
+
+    if ($filters['status'] !== '' && !in_array($filters['status'], $statuses, true)) {
+      $filters['status'] = '';
+      $errors['_global'] = 'Le statut sélectionné est invalide.';
+      http_response_code(422);
+    }
+    foreach (['date_from', 'date_to'] as $dateField) {
+      if ($filters[$dateField] !== '' && !self::isValidDate($filters[$dateField])) {
+        $filters[$dateField] = '';
+        $errors['_global'] = 'Saisissez des dates valides.';
+        http_response_code(422);
+      }
+    }
+    if ($filters['date_from'] !== '' && $filters['date_to'] !== ''
+      && $filters['date_from'] > $filters['date_to']) {
+      $filters['date_from'] = '';
+      $filters['date_to'] = '';
+      $errors['_global'] = 'La date de début doit précéder ou être égale à la date de fin.';
+      http_response_code(422);
+    }
+
     $sort = TableSort::fromRequest([
       'id' => 'o.id',
       'customer' => 'c.last_name',
@@ -287,16 +317,32 @@ class OrderController {
       'total' => 'o.total_amount',
       'status' => 'o.status',
     ], 'date', 'desc', 'o.id');
-    $orders = Flight::db()->query(
+    $where = ['1 = 1' . self::activeOrderClause('o')];
+    $parameters = [];
+    if ($filters['status'] !== '') {
+      $where[] = 'o.status = :status';
+      $parameters[':status'] = $filters['status'];
+    }
+    if ($filters['date_from'] !== '') {
+      $where[] = 'DATE(o.order_date) >= :date_from';
+      $parameters[':date_from'] = $filters['date_from'];
+    }
+    if ($filters['date_to'] !== '') {
+      $where[] = 'DATE(o.order_date) <= :date_to';
+      $parameters[':date_to'] = $filters['date_to'];
+    }
+    $statement = $pdo->prepare(
       'SELECT o.id, o.order_date, o.total_amount, o.status,
               c.first_name, c.last_name, COUNT(ol.id) AS line_count
        FROM orders o
        JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
        LEFT JOIN order_lines ol ON ol.order_id = o.id' . self::activeOrderLineClause('ol') . '
-       WHERE 1 = 1' . self::activeOrderClause('o') . '
+       WHERE ' . implode(' AND ', $where) . '
        GROUP BY o.id, o.order_date, o.total_amount, o.status, c.first_name, c.last_name
        ORDER BY ' . $sort['order_by']
-    )->fetchAll();
+    );
+    $statement->execute($parameters);
+    $orders = $statement->fetchAll();
 
     Flight::render('auth/order-list', [
       'orders' => $orders,
@@ -304,6 +350,8 @@ class OrderController {
       'csrfToken' => $_SESSION['orders_csrf_token'],
       'success' => $_GET['success'] ?? '',
       'sort' => $sort,
+      'statuses' => $statuses,
+      'filters' => $filters,
     ]);
   }
 
@@ -356,6 +404,14 @@ class OrderController {
 
   private static function fromCents($amount) {
     return intdiv($amount, 100) . '.' . str_pad((string)($amount % 100), 2, '0', STR_PAD_LEFT);
+  }
+
+  private static function isValidDate($value) {
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    $errors = DateTimeImmutable::getLastErrors();
+    return $date !== false
+      && $date->format('Y-m-d') === $value
+      && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0));
   }
 
   private static function activeOrderClause($alias = '') {

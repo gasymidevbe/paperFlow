@@ -22,6 +22,11 @@ class TableSort {
   public static function link($key, array $sort) {
     $direction = $sort['key'] === $key && $sort['direction'] === 'asc' ? 'desc' : 'asc';
     $query = ['sort' => $key, 'direction' => $direction];
+    foreach (['status', 'date_from', 'date_to', 'category'] as $filter) {
+      if (isset($_GET[$filter]) && is_string($_GET[$filter]) && $_GET[$filter] !== '') {
+        $query[$filter] = $_GET[$filter];
+      }
+    }
     if (isset($_GET['success']) && is_string($_GET['success'])) {
       $query['success'] = $_GET['success'];
     }

@@ -177,6 +177,23 @@ class ProductController {
   private static function renderList(array $errors = []) {
     self::ensureCsrfToken();
 
+    $pdo = Flight::db();
+    $categories = $pdo->query(
+      'SELECT id, name FROM categories WHERE 1 = 1' . self::activeCategoryClause() . ' ORDER BY name'
+    )->fetchAll();
+    $categoryFilter = is_string($_GET['category'] ?? null) ? trim($_GET['category']) : '';
+    $categoryIds = array_column($categories, 'id');
+    if ($categoryFilter !== '' && (
+      filter_var($categoryFilter, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false
+      || !in_array((int)$categoryFilter, array_map('intval', $categoryIds), true)
+    )) {
+      $categoryFilter = '';
+      $errors['_global'] = 'La catégorie sélectionnée est invalide.';
+      http_response_code(422);
+    } elseif ($categoryFilter !== '') {
+      $categoryFilter = (string)(int)$categoryFilter;
+    }
+
     $sort = TableSort::fromRequest([
       'name' => 'p.name',
       'reference' => 'p.reference',
@@ -184,15 +201,24 @@ class ProductController {
       'price' => 'p.price',
       'stock' => 'p.stock_quantity',
     ], 'name', 'asc', 'p.id');
-    $products = Flight::db()->query(
-      'SELECT p.id, p.name, p.description, p.reference, p.price, p.stock_quantity, c.name AS category_name
+    $sql = 'SELECT p.id, p.name, p.description, p.reference, p.price, p.stock_quantity, c.name AS category_name
        FROM products p
        JOIN categories c ON c.id = p.category_id' . self::activeProductClause('p') . self::activeCategoryClause('c') . '
-       ORDER BY ' . $sort['order_by']
-    )->fetchAll();
+       WHERE 1 = 1';
+    $parameters = [];
+    if ($categoryFilter !== '') {
+      $sql .= ' AND p.category_id = :category_id';
+      $parameters[':category_id'] = (int)$categoryFilter;
+    }
+    $sql .= ' ORDER BY ' . $sort['order_by'];
+    $statement = $pdo->prepare($sql);
+    $statement->execute($parameters);
+    $products = $statement->fetchAll();
 
     Flight::render('auth/product-list', [
       'products' => $products,
+      'categories' => $categories,
+      'categoryFilter' => $categoryFilter,
       'errors' => $errors,
       'csrfToken' => $_SESSION['products_csrf_token'],
       'success' => $_GET['success'] ?? '',
