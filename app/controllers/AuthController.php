@@ -6,7 +6,7 @@ class AuthController {
       return;
     }
 
-    Flight::render('auth/index');
+    Flight::render('auth/home');
   }
 
   public static function showPage($page) {

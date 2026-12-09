@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/controllers/AuthController.php';
+require_once __DIR__ . '/controllers/CustomerController.php';
 require_once __DIR__ . '/middleware/Authorization.php';
 require_once __DIR__ . '/services/Validator.php';
 require_once __DIR__ . '/services/UserService.php';
@@ -13,9 +14,18 @@ Flight::route('POST /logout', ['AuthController', 'postLogout'])
 Flight::route('GET /', ['AuthController', 'showDashboard'])
     ->addMiddleware(Authorization::authenticated());
 
+Flight::route('GET /customers.html', ['CustomerController', 'index'])
+    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+Flight::route('GET /customer-form.html', ['CustomerController', 'form'])
+    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+Flight::route('POST /customers', ['CustomerController', 'save'])
+    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+Flight::route('POST /customers/delete', ['CustomerController', 'delete'])
+    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+
 foreach (glob(__DIR__ . '/views/auth/*.html') ?: [] as $template) {
     $page = basename($template, '.html');
-    if ($page === 'login') {
+    if (in_array($page, ['login', 'index', 'home', 'customers', 'customer-list', 'customer-form'], true)) {
         continue;
     }
 
