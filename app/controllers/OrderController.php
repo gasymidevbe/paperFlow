@@ -279,6 +279,14 @@ class OrderController {
   private static function renderList(array $errors = []) {
     self::ensureCsrfToken();
 
+    $sort = TableSort::fromRequest([
+      'id' => 'o.id',
+      'customer' => 'c.last_name',
+      'date' => 'o.order_date',
+      'lines' => 'COUNT(ol.id)',
+      'total' => 'o.total_amount',
+      'status' => 'o.status',
+    ], 'date', 'desc', 'o.id');
     $orders = Flight::db()->query(
       'SELECT o.id, o.order_date, o.total_amount, o.status,
               c.first_name, c.last_name, COUNT(ol.id) AS line_count
@@ -287,7 +295,7 @@ class OrderController {
        LEFT JOIN order_lines ol ON ol.order_id = o.id' . self::activeOrderLineClause('ol') . '
        WHERE 1 = 1' . self::activeOrderClause('o') . '
        GROUP BY o.id, o.order_date, o.total_amount, o.status, c.first_name, c.last_name
-       ORDER BY o.order_date DESC, o.id DESC'
+       ORDER BY ' . $sort['order_by']
     )->fetchAll();
 
     Flight::render('auth/order-list', [
@@ -295,6 +303,7 @@ class OrderController {
       'errors' => $errors,
       'csrfToken' => $_SESSION['orders_csrf_token'],
       'success' => $_GET['success'] ?? '',
+      'sort' => $sort,
     ]);
   }
 

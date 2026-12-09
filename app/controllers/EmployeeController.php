@@ -3,18 +3,24 @@ class EmployeeController {
   public static function index() {
     self::ensureCsrfToken();
 
+    $sort = TableSort::fromRequest([
+      'name' => 'u.name',
+      'email' => 'u.email',
+      'role' => 'r.name',
+    ], 'name', 'asc', 'u.id');
     $employees = Flight::db()->query(
       'SELECT u.id, u.name, u.email, r.name AS role
        FROM users u
        JOIN roles r ON r.id = u.role_id
        WHERE LOWER(r.name) IN (\'admin\', \'administrateur\', \'gestionnaire\', \'utilisateur\')
          AND u.deleted_at IS NULL
-       ORDER BY u.name, u.id'
+       ORDER BY ' . $sort['order_by']
     )->fetchAll();
 
     Flight::render('auth/employees', [
       'employees' => $employees,
       'success' => $_GET['success'] ?? '',
+      'sort' => $sort,
     ]);
   }
 

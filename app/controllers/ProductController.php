@@ -177,11 +177,18 @@ class ProductController {
   private static function renderList(array $errors = []) {
     self::ensureCsrfToken();
 
+    $sort = TableSort::fromRequest([
+      'name' => 'p.name',
+      'reference' => 'p.reference',
+      'category' => 'c.name',
+      'price' => 'p.price',
+      'stock' => 'p.stock_quantity',
+    ], 'name', 'asc', 'p.id');
     $products = Flight::db()->query(
       'SELECT p.id, p.name, p.description, p.reference, p.price, p.stock_quantity, c.name AS category_name
        FROM products p
        JOIN categories c ON c.id = p.category_id' . self::activeProductClause('p') . self::activeCategoryClause('c') . '
-       ORDER BY p.name, p.id'
+       ORDER BY ' . $sort['order_by']
     )->fetchAll();
 
     Flight::render('auth/product-list', [
@@ -189,6 +196,7 @@ class ProductController {
       'errors' => $errors,
       'csrfToken' => $_SESSION['products_csrf_token'],
       'success' => $_GET['success'] ?? '',
+      'sort' => $sort,
     ]);
   }
 

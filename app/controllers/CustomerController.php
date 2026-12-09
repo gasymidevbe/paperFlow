@@ -144,11 +144,18 @@ class CustomerController {
   private static function renderList(array $errors = []) {
     self::ensureCsrfToken();
 
+    $sort = TableSort::fromRequest([
+      'last_name' => 'last_name',
+      'first_name' => 'first_name',
+      'email' => 'email',
+      'phone' => 'phone',
+      'address' => 'address',
+    ], 'last_name', 'asc', 'id');
     $customers = Flight::db()->query(
       'SELECT id, last_name, first_name, phone, email, address
        FROM customers
        WHERE 1 = 1' . self::activeCustomerClause() . '
-       ORDER BY last_name, first_name, id'
+       ORDER BY ' . $sort['order_by']
     )->fetchAll();
 
     Flight::render('auth/customer-list', [
@@ -156,6 +163,7 @@ class CustomerController {
       'errors' => $errors,
       'csrfToken' => $_SESSION['customers_csrf_token'],
       'success' => $_GET['success'] ?? '',
+      'sort' => $sort,
     ]);
   }
 

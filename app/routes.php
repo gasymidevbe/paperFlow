@@ -6,6 +6,7 @@ require_once __DIR__ . '/controllers/ProductController.php';
 require_once __DIR__ . '/controllers/OrderController.php';
 require_once __DIR__ . '/middleware/Authorization.php';
 require_once __DIR__ . '/services/Validator.php';
+require_once __DIR__ . '/services/TableSort.php';
 require_once __DIR__ . '/services/UserService.php';
 require_once __DIR__ . '/repositories/UserRepository.php';
 
