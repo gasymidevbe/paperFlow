@@ -37,6 +37,9 @@ Flight::register('db', 'PDO', array($pdoDsn, $pdoUser, $pdoPassword, $pdoOptions
     }
 });
 
+require_once __DIR__ . '/DatabaseMigrator.php';
+DatabaseMigrator::migrateRoleIds(Flight::db());
+
 Flight::set('flight.views.path', __DIR__ . '/views');
 Flight::set('flight.views.extension', '.html');
 

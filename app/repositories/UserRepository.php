@@ -23,19 +23,59 @@ class UserRepository {
   }
 
   public function create($name, $email, $hash, $role = 'utilisateur') {
-    $roleStatement = $this->pdo->prepare('SELECT id FROM roles WHERE name = ? LIMIT 1');
-    $roleStatement->execute([(string)$role]);
-    $roleId = $roleStatement->fetchColumn();
+    $roleAliases = [
+      'utilisateur' => ['customer', 'utilisateur'],
+      'customer' => ['customer', 'utilisateur'],
+      'administrateur' => ['admin', 'administrateur'],
+      'admin' => ['admin', 'administrateur'],
+      'gestionnaire' => ['gestionnaire'],
+    ];
+    $candidates = $roleAliases[strtolower((string)$role)] ?? [(string)$role];
+    $roleId = false;
+    $canonicalRole = null;
+    foreach ($candidates as $candidate) {
+      $roleStatement = $this->pdo->prepare('SELECT id FROM roles WHERE name = ? LIMIT 1');
+      $roleStatement->execute([$candidate]);
+      $roleId = $roleStatement->fetchColumn();
+      if ($roleId !== false) {
+        $canonicalRole = $candidate;
+        break;
+      }
+    }
 
     if ($roleId === false) {
       throw new RuntimeException('The requested user role does not exist.');
     }
 
-    $st = $this->pdo->prepare("
-      INSERT INTO users(name, email, password, role_id)
-      VALUES(?,?,?,?)
-    ");
-    $st->execute([(string)$name, (string)$email, (string)$hash, (int)$roleId]);
+    $legacyRole = [
+      'customer' => 'utilisateur',
+      'utilisateur' => 'utilisateur',
+      'admin' => 'administrateur',
+      'administrateur' => 'administrateur',
+      'gestionnaire' => 'gestionnaire',
+    ][$canonicalRole] ?? $canonicalRole;
+
+    $hasLegacyRoleColumn = false;
+    if (defined('DB_DRIVER') && DB_DRIVER === 'sqlite') {
+      foreach ($this->pdo->query('PRAGMA table_info(users)') as $column) {
+        if ($column['name'] === 'role') {
+          $hasLegacyRoleColumn = true;
+          break;
+        }
+      }
+    }
+
+    if ($hasLegacyRoleColumn) {
+      $st = $this->pdo->prepare(
+        'INSERT INTO users (name, email, password, role_id, role) VALUES (?, ?, ?, ?, ?)'
+      );
+      $st->execute([(string)$name, (string)$email, (string)$hash, (int)$roleId, $legacyRole]);
+    } else {
+      $st = $this->pdo->prepare(
+        'INSERT INTO users (name, email, password, role_id) VALUES (?, ?, ?, ?)'
+      );
+      $st->execute([(string)$name, (string)$email, (string)$hash, (int)$roleId]);
+    }
     return $this->pdo->lastInsertId();
   }
 }

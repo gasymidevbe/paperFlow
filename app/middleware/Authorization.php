@@ -3,8 +3,10 @@
 class Authorization {
   private const ROLE_LEVELS = [
     'utilisateur' => 1,
+    'customer' => 1,
     'gestionnaire' => 2,
     'administrateur' => 3,
+    'admin' => 3,
   ];
 
   public static function authenticated() {

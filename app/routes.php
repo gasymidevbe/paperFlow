@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/controllers/AuthController.php';
+require_once __DIR__ . '/controllers/EmployeeController.php';
 require_once __DIR__ . '/controllers/CustomerController.php';
 require_once __DIR__ . '/controllers/ProductController.php';
 require_once __DIR__ . '/controllers/OrderController.php';
@@ -20,9 +21,12 @@ Flight::route('GET /', ['AuthController', 'showDashboard'])
     ->addMiddleware(Authorization::authenticated());
 Flight::route('GET /dashboard.html', ['AuthController', 'showDashboard'])
     ->addMiddleware(Authorization::authenticated());
-Flight::route('GET /employees.html', function () {
-    AuthController::showPage('employees');
-})->addMiddleware(Authorization::authenticated());
+Flight::route('GET /employees.html', ['EmployeeController', 'index'])
+    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+Flight::route('GET /employee-details.html', ['EmployeeController', 'details'])
+    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+Flight::route('POST /employees/role', ['EmployeeController', 'updateRole'])
+    ->addMiddleware(Authorization::minimumRole('administrateur'));
 
 Flight::route('GET /customers.html', ['CustomerController', 'index'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));
@@ -51,7 +55,7 @@ Flight::route('POST /orders', ['OrderController', 'save'])
 
 foreach (glob(__DIR__ . '/views/auth/*.html') ?: [] as $template) {
     $page = basename($template, '.html');
-    if (in_array($page, ['login', 'index', 'home', 'employees', 'customers', 'customer-list', 'customer-form', 'products', 'product-list', 'product-form', 'orders', 'order-list', 'order-form', 'order-details'], true)) {
+    if (in_array($page, ['login', 'index', 'home', 'employees', 'employee-details', 'customers', 'customer-list', 'customer-form', 'products', 'product-list', 'product-form', 'orders', 'order-list', 'order-form', 'order-details'], true)) {
         continue;
     }
 
