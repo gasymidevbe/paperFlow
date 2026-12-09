@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nouvelle commande - PaperFlow</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="bg-body-tertiary">
+    <main class="container py-4 py-lg-5">
+        <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h1 class="h3 mb-1">Nouvelle commande</h1>
+                <p class="text-body-secondary mb-0">Choisissez le client et les produits commandés.</p>
+            </div>
+            <a class="btn btn-outline-primary" href="/orders.html">Voir la liste des commandes</a>
+        </header>
+
+        <?php if (isset($errors['_global'])): ?>
+            <div class="alert alert-danger" role="alert">
+                <?= htmlspecialchars($errors['_global'], ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
+        <?php if ($customers === []): ?>
+            <div class="alert alert-warning" role="alert">Ajoutez d’abord un client pour créer une commande.</div>
+        <?php endif; ?>
+        <?php if ($products === []): ?>
+            <div class="alert alert-warning" role="alert">Aucun produit n’a de stock disponible.</div>
+        <?php endif; ?>
+
+        <section class="card" style="max-width: 56rem;">
+            <div class="card-body">
+                <form method="post" action="/orders">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+
+                    <div class="mb-4">
+                        <label class="form-label" for="customer_id">Client *</label>
+                        <select class="form-select" id="customer_id" name="customer_id" required>
+                            <option value="">Choisir un client</option>
+                            <?php foreach ($customers as $customer): ?>
+                                <?php $customerName = trim(($customer['first_name'] ?? '') . ' ' . $customer['last_name']); ?>
+                                <option value="<?= (int)$customer['id'] ?>" <?= (string)($values['customer_id'] ?? '') === (string)$customer['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($customerName, ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php if (isset($errors['customer_id'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['customer_id'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h2 class="h5 mb-0">Produits</h2>
+                        <button class="btn btn-sm btn-outline-primary" type="button" id="addOrderItem" <?= $products === [] ? 'disabled' : '' ?>>
+                            Ajouter une ligne
+                        </button>
+                    </div>
+                    <?php if (isset($errors['items'])): ?>
+                        <div class="form-text text-danger mb-2"><?= htmlspecialchars($errors['items'], ENT_QUOTES, 'UTF-8') ?></div>
+                    <?php endif; ?>
+
+                    <div id="orderItems">
+                        <?php foreach ($values['items'] as $index => $item): ?>
+                            <div class="row g-2 align-items-start mb-3 order-item">
+                                <div class="col-md-8">
+                                    <label class="form-label" for="product-<?= (int)$index ?>">Produit *</label>
+                                    <select class="form-select" id="product-<?= (int)$index ?>" name="items[<?= (int)$index ?>][product_id]" required>
+                                        <option value="">Choisir un produit</option>
+                                        <?php foreach ($products as $product): ?>
+                                            <option value="<?= (int)$product['id'] ?>" <?= (string)($item['product_id'] ?? '') === (string)$product['id'] ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?> — <?= number_format((float)$product['price'], 2, ',', ' ') ?> Ar (stock : <?= (int)$product['stock_quantity'] ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label" for="quantity-<?= (int)$index ?>">Quantité *</label>
+                                    <input class="form-control" id="quantity-<?= (int)$index ?>" name="items[<?= (int)$index ?>][quantity]" type="number" min="1" step="1" required
+                                           value="<?= htmlspecialchars((string)($item['quantity'] ?? '1'), ENT_QUOTES, 'UTF-8') ?>">
+                                </div>
+                                <div class="col-md-2 d-flex align-items-end">
+                                    <button class="btn btn-outline-danger w-100" type="button" data-remove-item>Retirer</button>
+                                </div>
+                                <?php if (isset($errors['item_' . $index])): ?>
+                                    <div class="col-12 form-text text-danger"><?= htmlspecialchars($errors['item_' . $index], ENT_QUOTES, 'UTF-8') ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <template id="orderItemTemplate">
+                        <div class="row g-2 align-items-start mb-3 order-item">
+                            <div class="col-md-8">
+                                <label class="form-label" for="product-__INDEX__">Produit *</label>
+                                <select class="form-select" id="product-__INDEX__" name="items[__INDEX__][product_id]" required>
+                                    <option value="">Choisir un produit</option>
+                                    <?php foreach ($products as $product): ?>
+                                        <option value="<?= (int)$product['id'] ?>">
+                                            <?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?> — <?= number_format((float)$product['price'], 2, ',', ' ') ?> Ar (stock : <?= (int)$product['stock_quantity'] ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label" for="quantity-__INDEX__">Quantité *</label>
+                                <input class="form-control" id="quantity-__INDEX__" name="items[__INDEX__][quantity]" type="number" min="1" step="1" value="1" required>
+                            </div>
+                            <div class="col-md-2 d-flex align-items-end">
+                                <button class="btn btn-outline-danger w-100" type="button" data-remove-item>Retirer</button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div class="d-flex gap-2 mt-4">
+                        <button class="btn btn-primary" type="submit" <?= $customers === [] || $products === [] ? 'disabled' : '' ?>>Créer la commande</button>
+                        <a class="btn btn-outline-secondary" href="/orders.html">Annuler</a>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const orderItems = document.getElementById('orderItems');
+        const itemTemplate = document.getElementById('orderItemTemplate');
+        let nextItemIndex = 0;
+
+        document.getElementById('addOrderItem').addEventListener('click', () => {
+            while (orderItems.querySelector(`[name="items[${nextItemIndex}][product_id]"]`)) nextItemIndex++;
+            const html = itemTemplate.innerHTML.replaceAll('__INDEX__', String(nextItemIndex++));
+            orderItems.insertAdjacentHTML('beforeend', html);
+        });
+
+        orderItems.addEventListener('click', event => {
+            const removeButton = event.target.closest('[data-remove-item]');
+            if (!removeButton) return;
+
+            const rows = orderItems.querySelectorAll('.order-item');
+            if (rows.length === 1) {
+                rows[0].querySelector('select').value = '';
+                rows[0].querySelector('input').value = '1';
+                return;
+            }
+            removeButton.closest('.order-item').remove();
+        });
+    </script>
+</body>
+</html>
