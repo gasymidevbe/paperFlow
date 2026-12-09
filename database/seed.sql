@@ -1,4 +1,4 @@
-USE paperflow;
+PRAGMA foreign_keys = ON;
 
 INSERT INTO users (id, name, email, password, role) VALUES
 (1, 'PaperFlow Admin', 'admin@paperflow.test',
