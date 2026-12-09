@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= !empty($values['id']) ? 'Modifier le produit' : 'Ajouter un produit' ?> - PaperFlow</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="bg-body-tertiary">
+    <main class="container py-4 py-lg-5">
+        <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h1 class="h3 mb-1"><?= !empty($values['id']) ? 'Modifier le produit' : 'Ajouter un produit' ?></h1>
+                <p class="text-body-secondary mb-0">Renseignez les informations du produit.</p>
+            </div>
+            <a class="btn btn-outline-primary" href="/products.html">Voir la liste des produits</a>
+        </header>
+
+        <?php if (isset($errors['_global'])): ?>
+            <div class="alert alert-danger" role="alert">
+                <?= htmlspecialchars($errors['_global'], ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($categories === []): ?>
+            <div class="alert alert-warning" role="alert">Aucune catégorie n’est disponible pour créer un produit.</div>
+        <?php endif; ?>
+
+        <section class="card" style="max-width: 42rem;">
+            <div class="card-body">
+                <form method="post" action="/products">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="id" value="<?= htmlspecialchars((string)($values['id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+
+                    <div class="mb-3">
+                        <label class="form-label" for="name">Nom *</label>
+                        <input class="form-control" id="name" name="name" maxlength="150" required
+                               value="<?= htmlspecialchars((string)($values['name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <?php if (isset($errors['name'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['name'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="category_id">Catégorie *</label>
+                        <select class="form-select" id="category_id" name="category_id" required>
+                            <option value="">Choisir une catégorie</option>
+                            <?php foreach ($categories as $category): ?>
+                                <option value="<?= (int)$category['id'] ?>" <?= (string)($values['category_id'] ?? '') === (string)$category['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($category['name'], ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php if (isset($errors['category_id'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['category_id'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="reference">Référence</label>
+                        <input class="form-control" id="reference" name="reference" maxlength="50"
+                               value="<?= htmlspecialchars((string)($values['reference'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <?php if (isset($errors['reference'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['reference'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="description">Description</label>
+                        <textarea class="form-control" id="description" name="description" maxlength="5000" rows="3"><?= htmlspecialchars((string)($values['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
+                        <?php if (isset($errors['description'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['description'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-sm-6 mb-3">
+                            <label class="form-label" for="price">Prix (Ar) *</label>
+                            <input class="form-control" id="price" name="price" type="number" min="0" max="99999999.99" step="0.01" required
+                                   value="<?= htmlspecialchars((string)($values['price'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                            <?php if (isset($errors['price'])): ?>
+                                <div class="form-text text-danger"><?= htmlspecialchars($errors['price'], ENT_QUOTES, 'UTF-8') ?></div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <label class="form-label" for="stock_quantity">Quantité en stock *</label>
+                            <input class="form-control" id="stock_quantity" name="stock_quantity" type="number" min="0" max="4294967295" step="1" required
+                                   value="<?= htmlspecialchars((string)($values['stock_quantity'] ?? '0'), ENT_QUOTES, 'UTF-8') ?>">
+                            <?php if (isset($errors['stock_quantity'])): ?>
+                                <div class="form-text text-danger"><?= htmlspecialchars($errors['stock_quantity'], ENT_QUOTES, 'UTF-8') ?></div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-primary" type="submit" <?= $categories === [] ? 'disabled' : '' ?>>
+                            <?= !empty($values['id']) ? 'Enregistrer' : 'Ajouter le produit' ?>
+                        </button>
+                        <a class="btn btn-outline-secondary" href="/products.html">Annuler</a>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
