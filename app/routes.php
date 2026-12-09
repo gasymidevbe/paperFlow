@@ -14,6 +14,11 @@ Flight::route('POST /logout', ['AuthController', 'postLogout'])
 
 Flight::route('GET /', ['AuthController', 'showDashboard'])
     ->addMiddleware(Authorization::authenticated());
+Flight::route('GET /dashboard.html', ['AuthController', 'showDashboard'])
+    ->addMiddleware(Authorization::authenticated());
+Flight::route('GET /employees.html', function () {
+    AuthController::showPage('employees');
+})->addMiddleware(Authorization::authenticated());
 
 Flight::route('GET /customers.html', ['CustomerController', 'index'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));
@@ -34,7 +39,7 @@ Flight::route('POST /products/delete', ['ProductController', 'delete'])
 
 foreach (glob(__DIR__ . '/views/auth/*.html') ?: [] as $template) {
     $page = basename($template, '.html');
-    if (in_array($page, ['login', 'index', 'home', 'customers', 'customer-list', 'customer-form', 'products', 'product-list', 'product-form'], true)) {
+    if (in_array($page, ['login', 'index', 'home', 'employees', 'customers', 'customer-list', 'customer-form', 'products', 'product-list', 'product-form'], true)) {
         continue;
     }
 
