@@ -6,6 +6,12 @@ class AuthController {
       return;
     }
 
+    $role = (string)($_SESSION['user_role'] ?? '');
+    if (!in_array($role, ['administrateur', 'admin'], true)) {
+      Flight::redirect(self::homePathForRole($role), 303);
+      return;
+    }
+
     Flight::render('auth/home');
   }
 
@@ -53,7 +59,7 @@ class AuthController {
     $_SESSION['user_role'] = $user['role'];
     unset($_SESSION['csrf_token']);
 
-    Flight::redirect('/');
+    Flight::redirect(self::homePathForRole($user['role']), 303);
   }
 
   public static function postLogout() {
@@ -145,6 +151,18 @@ class AuthController {
 
   private static function isAuthenticated() {
     return isset($_SESSION['user_id']);
+  }
+
+  private static function homePathForRole($role) {
+    if (in_array($role, ['administrateur', 'admin'], true)) {
+      return '/';
+    }
+
+    if ($role === 'gestionnaire') {
+      return '/products.html';
+    }
+
+    return '/order-form.html';
   }
 
   private static function renderLogin($error = '') {

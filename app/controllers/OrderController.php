@@ -8,13 +8,18 @@ class OrderController {
   }
 
   public static function form() {
+    if (isset($_GET['edit']) && !self::canManageOrders()) {
+      Flight::halt(403, 'Accès refusé.', false);
+      return;
+    }
+
     self::renderForm();
   }
 
   public static function details() {
     $orderId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($orderId === false) {
-      http_response_code(400);
+      Flight::response()->status(400);
       Flight::render('auth/order-details', [
         'order' => null,
         'items' => [],
@@ -36,7 +41,7 @@ class OrderController {
     $statement->execute([':id' => $orderId]);
     $order = $statement->fetch();
     if (!$order) {
-      http_response_code(404);
+      Flight::response()->status(404);
       Flight::render('auth/order-details', [
         'order' => null,
         'items' => [],
@@ -63,13 +68,34 @@ class OrderController {
 
   public static function save() {
     $data = Flight::request()->data->getData();
+    if (!empty($data['id']) && !self::canManageOrders()) {
+      Flight::halt(403, 'Accès refusé.', false);
+      return;
+    }
+
     if (!self::hasValidCsrfToken($data['csrf_token'] ?? null)) {
-      http_response_code(400);
+      Flight::response()->status(400);
       self::renderForm(['_global' => 'Le formulaire a expiré. Rechargez la page et réessayez.']);
       return;
     }
 
     $errors = [];
+    $rawOrderId = $data['id'] ?? '';
+    if (!is_string($rawOrderId)) {
+      $rawOrderId = '';
+      $errors['id'] = 'Identifiant de commande invalide.';
+    }
+    $rawOrderId = trim($rawOrderId);
+    $orderId = null;
+    if ($rawOrderId !== '') {
+      $validatedOrderId = filter_var($rawOrderId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+      if ($validatedOrderId === false) {
+        $errors['id'] = 'Identifiant de commande invalide.';
+      } else {
+        $orderId = (int)$validatedOrderId;
+      }
+    }
+
     $customerId = $data['customer_id'] ?? '';
     if (!is_string($customerId)) {
       $customerId = '';
@@ -128,8 +154,8 @@ class OrderController {
     }
 
     if ($errors !== []) {
-      http_response_code(422);
-      self::renderForm($errors, ['customer_id' => $customerId, 'items' => $items]);
+      Flight::response()->status(422);
+      self::renderForm($errors, ['id' => $rawOrderId, 'customer_id' => $customerId, 'items' => $items]);
       return;
     }
 
@@ -138,16 +164,42 @@ class OrderController {
     $pdo->beginTransaction();
 
     try {
+      $oldQuantities = [];
+      if ($orderId !== null) {
+        $existingOrder = $pdo->prepare(
+          'SELECT id FROM orders WHERE id = :id' . self::activeOrderClause()
+        );
+        $existingOrder->execute([':id' => $orderId]);
+        if (!$existingOrder->fetchColumn()) {
+          $pdo->rollBack();
+          Flight::response()->status(404);
+          self::renderList(['_global' => 'Cette commande n’existe plus.']);
+          return;
+        }
+
+        $existingLines = $pdo->prepare(
+          'SELECT product_id, SUM(quantity) AS quantity
+           FROM order_lines
+           WHERE order_id = :order_id' . self::activeOrderLineClause() . '
+           GROUP BY product_id'
+        );
+        $existingLines->execute([':order_id' => $orderId]);
+        foreach ($existingLines->fetchAll() as $line) {
+          $oldQuantities[(int)$line['product_id']] = (int)$line['quantity'];
+        }
+        $productIds = array_values(array_unique(array_merge($productIds, array_keys($oldQuantities))));
+      }
+
       $customer = $pdo->prepare(
         'SELECT 1 FROM customers WHERE id = :id' . self::activeCustomerClause()
       );
       $customer->execute([':id' => (int)$validatedCustomerId]);
       if (!$customer->fetchColumn()) {
         $pdo->rollBack();
-        http_response_code(422);
+        Flight::response()->status(422);
         self::renderForm(
           ['customer_id' => 'Le client sélectionné n’existe plus.'],
-          ['customer_id' => $customerId, 'items' => $items]
+          ['id' => $rawOrderId, 'customer_id' => $customerId, 'items' => $items]
         );
         return;
       }
@@ -160,9 +212,9 @@ class OrderController {
         $parameters[$placeholder] = $productId;
       }
       $productQuery = $pdo->prepare(
-        'SELECT id, name, price, stock_quantity
+        'SELECT id, name, price, stock_quantity, deleted_at
          FROM products
-         WHERE id IN (' . implode(', ', $placeholders) . ')' . self::activeProductClause()
+         WHERE id IN (' . implode(', ', $placeholders) . ')'
       );
       $productQuery->execute($parameters);
       $products = [];
@@ -174,7 +226,7 @@ class OrderController {
       foreach ($items as $index => $item) {
         $productId = (int)$item['product_id'];
         $quantity = $quantities[$index];
-        if (!isset($products[$productId])) {
+        if (!isset($products[$productId]) || $products[$productId]['deleted_at'] !== null) {
           $errors['item_' . $index] = 'Le produit sélectionné n’est plus disponible.';
           continue;
         }
@@ -182,7 +234,8 @@ class OrderController {
       }
 
       foreach ($requestedByProduct as $productId => $quantity) {
-        if ($quantity > (int)$products[$productId]['stock_quantity']) {
+        $availableStock = (int)$products[$productId]['stock_quantity'] + ($oldQuantities[$productId] ?? 0);
+        if ($quantity > $availableStock) {
           foreach ($items as $index => $item) {
             if ((int)$item['product_id'] === $productId) {
               $errors['item_' . $index] = 'Stock insuffisant pour « ' . $products[$productId]['name'] . ' ».';
@@ -207,22 +260,10 @@ class OrderController {
 
       if ($errors !== []) {
         $pdo->rollBack();
-        http_response_code(422);
-        self::renderForm($errors, ['customer_id' => $customerId, 'items' => $items]);
+        Flight::response()->status(422);
+        self::renderForm($errors, ['id' => $rawOrderId, 'customer_id' => $customerId, 'items' => $items]);
         return;
       }
-
-      $order = $pdo->prepare(
-        'INSERT INTO orders (customer_id, user_id, total_amount, status)
-         VALUES (:customer_id, :user_id, :total_amount, :status)'
-      );
-      $order->execute([
-        ':customer_id' => (int)$validatedCustomerId,
-        ':user_id' => (int)$_SESSION['user_id'],
-        ':total_amount' => self::fromCents($totalCents),
-        ':status' => 'validée',
-      ]);
-      $orderId = (int)$pdo->lastInsertId();
 
       $stockUpdate = $pdo->prepare(
         'UPDATE products
@@ -231,21 +272,76 @@ class OrderController {
          WHERE id = :id
            AND stock_quantity >= :minimum_quantity' . self::activeProductClause()
       );
-      foreach ($requestedByProduct as $productId => $quantity) {
-        $stockUpdate->execute([
-          ':quantity_to_subtract' => $quantity,
-          ':minimum_quantity' => $quantity,
-          ':id' => $productId,
-        ]);
-        if ($stockUpdate->rowCount() !== 1) {
+      $stockRestore = $pdo->prepare(
+        'UPDATE products
+         SET stock_quantity = stock_quantity + :quantity_to_add,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = :id
+           AND stock_quantity <= 4294967295 - :maximum_delta'
+      );
+      $newQuantities = $requestedByProduct;
+      foreach (array_unique(array_merge(array_keys($oldQuantities), array_keys($newQuantities))) as $productId) {
+        $difference = ($newQuantities[$productId] ?? 0) - ($oldQuantities[$productId] ?? 0);
+        if ($difference === 0) {
+          continue;
+        }
+
+        if ($difference > 0) {
+          $stockUpdate->execute([
+            ':quantity_to_subtract' => $difference,
+            ':minimum_quantity' => $difference,
+            ':id' => $productId,
+          ]);
+          $updatedStock = $stockUpdate->rowCount() === 1;
+        } else {
+          $stockRestore->execute([
+            ':quantity_to_add' => -$difference,
+            ':maximum_delta' => -$difference,
+            ':id' => $productId,
+          ]);
+          $updatedStock = $stockRestore->rowCount() === 1;
+        }
+
+        if (!$updatedStock) {
           $pdo->rollBack();
-          http_response_code(409);
+          Flight::response()->status(409);
           self::renderForm(
-            ['_global' => 'Le stock a changé pendant la création. Vérifiez les quantités et réessayez.'],
-            ['customer_id' => $customerId, 'items' => $items]
+            ['_global' => 'Le stock a changé pendant l’enregistrement. Vérifiez les quantités et réessayez.'],
+            ['id' => $rawOrderId, 'customer_id' => $customerId, 'items' => $items]
           );
           return;
         }
+      }
+
+      if ($orderId === null) {
+        $order = $pdo->prepare(
+          'INSERT INTO orders (customer_id, user_id, total_amount, status)
+           VALUES (:customer_id, :user_id, :total_amount, :status)'
+        );
+        $order->execute([
+          ':customer_id' => (int)$validatedCustomerId,
+          ':user_id' => (int)$_SESSION['user_id'],
+          ':total_amount' => self::fromCents($totalCents),
+          ':status' => 'validée',
+        ]);
+        $orderId = (int)$pdo->lastInsertId();
+        $success = 'created';
+      } else {
+        $order = $pdo->prepare(
+          'UPDATE orders
+           SET customer_id = :customer_id,
+               total_amount = :total_amount,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = :id' . self::activeOrderClause()
+        );
+        $order->execute([
+          ':customer_id' => (int)$validatedCustomerId,
+          ':total_amount' => self::fromCents($totalCents),
+          ':id' => $orderId,
+        ]);
+        $deleteLines = $pdo->prepare('DELETE FROM order_lines WHERE order_id = :order_id');
+        $deleteLines->execute([':order_id' => $orderId]);
+        $success = 'updated';
       }
 
       $line = $pdo->prepare(
@@ -273,7 +369,92 @@ class OrderController {
       throw $exception;
     }
 
-    Flight::redirect('/orders.html?success=created', 303);
+    if (!self::canManageOrders()) {
+      Flight::redirect('/order-form.html?success=' . $success, 303);
+      return;
+    }
+
+    Flight::redirect('/orders.html?success=' . $success, 303);
+  }
+
+  public static function delete() {
+    $data = Flight::request()->data->getData();
+    if (!self::hasValidCsrfToken($data['csrf_token'] ?? null)) {
+      Flight::response()->status(400);
+      self::renderList(['_global' => 'Le formulaire a expiré. Rechargez la page et réessayez.']);
+      return;
+    }
+
+    $orderId = filter_var($data['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($orderId === false) {
+      Flight::response()->status(422);
+      self::renderList(['_global' => 'Identifiant de commande invalide.']);
+      return;
+    }
+
+    $pdo = Flight::db();
+    $pdo->beginTransaction();
+    try {
+      $order = $pdo->prepare('SELECT id FROM orders WHERE id = :id' . self::activeOrderClause());
+      $order->execute([':id' => $orderId]);
+      if (!$order->fetchColumn()) {
+        $pdo->rollBack();
+        Flight::response()->status(404);
+        self::renderList(['_global' => 'Cette commande n’existe plus.']);
+        return;
+      }
+
+      $lines = $pdo->prepare(
+        'SELECT product_id, SUM(quantity) AS quantity
+         FROM order_lines
+         WHERE order_id = :order_id' . self::activeOrderLineClause() . '
+         GROUP BY product_id'
+      );
+      $lines->execute([':order_id' => $orderId]);
+      $restoreStock = $pdo->prepare(
+        'UPDATE products
+         SET stock_quantity = stock_quantity + :quantity_to_add,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = :id
+           AND stock_quantity <= 4294967295 - :maximum_delta'
+      );
+      foreach ($lines->fetchAll() as $line) {
+        $quantity = (int)$line['quantity'];
+        $restoreStock->execute([
+          ':quantity_to_add' => $quantity,
+          ':maximum_delta' => $quantity,
+          ':id' => (int)$line['product_id'],
+        ]);
+        if ($restoreStock->rowCount() !== 1) {
+          $pdo->rollBack();
+          Flight::response()->status(409);
+          self::renderList(['_global' => 'Le stock de cette commande ne peut pas être restauré.']);
+          return;
+        }
+      }
+
+      if (DB_DRIVER === 'mysql') {
+        $deleteLines = $pdo->prepare(
+          'UPDATE order_lines SET deleted_at = CURRENT_TIMESTAMP WHERE order_id = :order_id' . self::activeOrderLineClause()
+        );
+        $deleteLines->execute([':order_id' => $orderId]);
+        $deleteOrder = $pdo->prepare(
+          'UPDATE orders SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+           WHERE id = :id' . self::activeOrderClause()
+        );
+      } else {
+        $deleteOrder = $pdo->prepare('DELETE FROM orders WHERE id = :id');
+      }
+      $deleteOrder->execute([':id' => $orderId]);
+      $pdo->commit();
+    } catch (Throwable $exception) {
+      if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
+      throw $exception;
+    }
+
+    Flight::redirect('/orders.html?success=deleted', 303);
   }
 
   private static function renderList(array $errors = []) {
@@ -359,22 +540,79 @@ class OrderController {
     self::ensureCsrfToken();
     $pdo = Flight::db();
 
+    if ($values === [] && isset($_GET['edit'])) {
+      $orderId = filter_var($_GET['edit'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+      if ($orderId === false) {
+        Flight::response()->status(400);
+        $errors['_global'] = 'Identifiant de commande invalide.';
+      } else {
+        $order = $pdo->prepare(
+          'SELECT id, customer_id FROM orders WHERE id = :id' . self::activeOrderClause()
+        );
+        $order->execute([':id' => $orderId]);
+        $orderData = $order->fetch();
+        if (!$orderData) {
+          Flight::response()->status(404);
+          $errors['_global'] = 'Cette commande n’existe plus.';
+          $values = ['id' => (string)$orderId];
+        } else {
+          $lines = $pdo->prepare(
+            'SELECT product_id, quantity
+             FROM order_lines
+             WHERE order_id = :order_id' . self::activeOrderLineClause() . '
+             ORDER BY id'
+          );
+          $lines->execute([':order_id' => $orderId]);
+          $values = [
+            'id' => (string)$orderId,
+            'customer_id' => (string)$orderData['customer_id'],
+            'items' => array_map(function ($line) {
+              return [
+                'product_id' => (string)$line['product_id'],
+                'quantity' => (string)$line['quantity'],
+              ];
+            }, $lines->fetchAll()),
+          ];
+        }
+      }
+    }
+
     $customers = $pdo->query(
       'SELECT id, first_name, last_name
        FROM customers
        WHERE 1 = 1' . self::activeCustomerClause() . '
        ORDER BY last_name, first_name'
     )->fetchAll();
-    $products = $pdo->query(
-      'SELECT id, name, reference, price, stock_quantity
-       FROM products
-       WHERE stock_quantity > 0' . self::activeProductClause() . '
-       ORDER BY name'
-    )->fetchAll();
 
     if (!isset($values['items']) || $values['items'] === []) {
       $values['items'] = [['product_id' => '', 'quantity' => '1']];
     }
+
+    $selectedProductIds = [];
+    foreach ($values['items'] as $item) {
+      $productId = filter_var($item['product_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+      if ($productId !== false) {
+        $selectedProductIds[] = (int)$productId;
+      }
+    }
+    $selectedProductIds = array_values(array_unique($selectedProductIds));
+    $productSql = 'SELECT id, name, reference, price, stock_quantity, deleted_at
+                   FROM products
+                   WHERE (stock_quantity > 0' . self::activeProductClause() . ')';
+    $productParameters = [];
+    if ($selectedProductIds !== []) {
+      $placeholders = [];
+      foreach ($selectedProductIds as $index => $productId) {
+        $placeholder = ':selected_product_' . $index;
+        $placeholders[] = $placeholder;
+        $productParameters[$placeholder] = $productId;
+      }
+      $productSql .= ' OR id IN (' . implode(', ', $placeholders) . ')';
+    }
+    $productSql .= ' ORDER BY name';
+    $productQuery = $pdo->prepare($productSql);
+    $productQuery->execute($productParameters);
+    $products = $productQuery->fetchAll();
 
     Flight::render('auth/order-form', [
       'customers' => $customers,
@@ -382,7 +620,12 @@ class OrderController {
       'errors' => $errors,
       'values' => $values,
       'csrfToken' => $_SESSION['orders_csrf_token'],
+      'success' => $_GET['success'] ?? '',
     ]);
+  }
+
+  private static function canManageOrders() {
+    return in_array((string)($_SESSION['user_role'] ?? ''), ['gestionnaire', 'administrateur', 'admin'], true);
   }
 
   private static function ensureCsrfToken() {

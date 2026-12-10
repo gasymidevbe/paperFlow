@@ -23,20 +23,20 @@ Flight::route('GET /', ['AuthController', 'showDashboard'])
 Flight::route('GET /dashboard.html', ['AuthController', 'showDashboard'])
     ->addMiddleware(Authorization::authenticated());
 Flight::route('GET /employees.html', ['EmployeeController', 'index'])
-    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+    ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('GET /employee-details.html', ['EmployeeController', 'details'])
-    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+    ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('POST /employees/role', ['EmployeeController', 'updateRole'])
     ->addMiddleware(Authorization::minimumRole('administrateur'));
 
 Flight::route('GET /customers.html', ['CustomerController', 'index'])
-    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+    ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('GET /customer-form.html', ['CustomerController', 'form'])
-    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+    ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('POST /customers', ['CustomerController', 'save'])
-    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+    ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('POST /customers/delete', ['CustomerController', 'delete'])
-    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+    ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('GET /products.html', ['ProductController', 'index'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));
 Flight::route('GET /product-form.html', ['ProductController', 'form'])
@@ -50,8 +50,10 @@ Flight::route('GET /orders.html', ['OrderController', 'index'])
 Flight::route('GET /order-details.html', ['OrderController', 'details'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));
 Flight::route('GET /order-form.html', ['OrderController', 'form'])
-    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+    ->addMiddleware(Authorization::authenticated());
 Flight::route('POST /orders', ['OrderController', 'save'])
+    ->addMiddleware(Authorization::authenticated());
+Flight::route('POST /orders/delete', ['OrderController', 'delete'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));
 
 foreach (glob(__DIR__ . '/views/auth/*.html') ?: [] as $template) {
@@ -61,10 +63,8 @@ foreach (glob(__DIR__ . '/views/auth/*.html') ?: [] as $template) {
     }
 
     $roleRestrictions = [
-        'products' => 'gestionnaire',
-        'orders' => 'gestionnaire',
-        'reports' => 'gestionnaire',
-        'analytics' => 'gestionnaire',
+        'reports' => 'administrateur',
+        'analytics' => 'administrateur',
         'users' => 'administrateur',
         'security' => 'administrateur',
         'settings' => 'administrateur',
@@ -77,7 +77,7 @@ foreach (glob(__DIR__ . '/views/auth/*.html') ?: [] as $template) {
     if (isset($roleRestrictions[$page])) {
         $route->addMiddleware(Authorization::minimumRole($roleRestrictions[$page]));
     } else {
-        $route->addMiddleware(Authorization::authenticated());
+        $route->addMiddleware(Authorization::minimumRole('administrateur'));
     }
 }
 

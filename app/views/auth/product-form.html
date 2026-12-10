@@ -14,7 +14,14 @@
                 <h1 class="h3 mb-1"><?= !empty($values['id']) ? 'Modifier le produit' : 'Ajouter un produit' ?></h1>
                 <p class="text-body-secondary mb-0">Renseignez les informations du produit.</p>
             </div>
-            <a class="btn btn-outline-primary" href="/products.html">Voir la liste des produits</a>
+            <div class="d-flex gap-2">
+                <?php if (($_SESSION['user_role'] ?? '') === 'gestionnaire'): ?>
+                    <a class="btn btn-outline-secondary" href="/orders.html">Commandes</a>
+                <?php elseif (($_SESSION['user_role'] ?? '') === 'administrateur'): ?>
+                    <a class="btn btn-outline-secondary" href="/">Accueil</a>
+                <?php endif; ?>
+                <a class="btn btn-outline-primary" href="/products.html">Liste des produits</a>
+            </div>
         </header>
 
         <?php if (isset($errors['_global'])): ?>

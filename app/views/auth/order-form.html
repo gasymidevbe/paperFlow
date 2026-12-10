@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nouvelle commande - PaperFlow</title>
+    <title><?= !empty($values['id']) ? 'Modifier la commande' : 'Nouvelle commande' ?> - PaperFlow</title>
     <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
     <link rel="stylesheet" href="/css/app.css">
 </head>
@@ -11,11 +11,34 @@
     <main class="container py-4 py-lg-5">
         <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
             <div>
-                <h1 class="h3 mb-1">Nouvelle commande</h1>
+                <h1 class="h3 mb-1"><?= !empty($values['id']) ? 'Modifier la commande #' . (int)$values['id'] : 'Nouvelle commande' ?></h1>
                 <p class="text-body-secondary mb-0">Choisissez le client et les produits commandés.</p>
             </div>
-            <a class="btn btn-outline-primary" href="/orders.html">Voir la liste des commandes</a>
+            <div class="d-flex gap-2">
+                <?php if (($_SESSION['user_role'] ?? '') === 'gestionnaire'): ?>
+                    <a class="btn btn-outline-secondary" href="/products.html">Produits</a>
+                <?php elseif (in_array(($_SESSION['user_role'] ?? ''), ['administrateur', 'admin'], true)): ?>
+                    <a class="btn btn-outline-secondary" href="/">Accueil</a>
+                <?php endif; ?>
+                <?php if (in_array(($_SESSION['user_role'] ?? ''), ['gestionnaire', 'administrateur', 'admin'], true)): ?>
+                    <a class="btn btn-outline-primary" href="/orders.html">Liste des commandes</a>
+                <?php endif; ?>
+                <form method="post" action="/logout">
+                    <button class="btn btn-outline-secondary" type="submit">Déconnexion</button>
+                </form>
+            </div>
         </header>
+
+        <?php
+        $successMessages = [
+            'created' => 'La commande a été créée et le stock a été mis à jour.',
+        ];
+        if (isset($successMessages[$success ?? ''])):
+        ?>
+            <div class="alert alert-success" role="status">
+                <?= htmlspecialchars($successMessages[$success], ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
 
         <?php if (isset($errors['_global'])): ?>
             <div class="alert alert-danger" role="alert">
@@ -33,6 +56,7 @@
             <div class="card-body">
                 <form method="post" action="/orders">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="id" value="<?= htmlspecialchars((string)($values['id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
                     <div class="mb-4">
                         <label class="form-label" for="customer_id">Client *</label>
@@ -70,6 +94,7 @@
                                         <?php foreach ($products as $product): ?>
                                             <option value="<?= (int)$product['id'] ?>" <?= (string)($item['product_id'] ?? '') === (string)$product['id'] ? 'selected' : '' ?>>
                                                 <?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?> — <?= number_format((float)$product['price'], 2, ',', ' ') ?> Ar (stock : <?= (int)$product['stock_quantity'] ?>)
+                                                <?= $product['deleted_at'] !== null ? '(indisponible)' : '' ?>
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
@@ -98,6 +123,7 @@
                                     <?php foreach ($products as $product): ?>
                                         <option value="<?= (int)$product['id'] ?>">
                                             <?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?> — <?= number_format((float)$product['price'], 2, ',', ' ') ?> Ar (stock : <?= (int)$product['stock_quantity'] ?>)
+                                            <?= $product['deleted_at'] !== null ? '(indisponible)' : '' ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
@@ -113,8 +139,12 @@
                     </template>
 
                     <div class="d-flex gap-2 mt-4">
-                        <button class="btn btn-primary" type="submit" <?= $customers === [] || $products === [] ? 'disabled' : '' ?>>Créer la commande</button>
-                        <a class="btn btn-outline-secondary" href="/orders.html">Annuler</a>
+                        <button class="btn btn-primary" type="submit" <?= $customers === [] || $products === [] ? 'disabled' : '' ?>>
+                            <?= !empty($values['id']) ? 'Enregistrer les modifications' : 'Créer la commande' ?>
+                        </button>
+                        <?php if (in_array(($_SESSION['user_role'] ?? ''), ['gestionnaire', 'administrateur', 'admin'], true)): ?>
+                            <a class="btn btn-outline-secondary" href="/orders.html">Annuler</a>
+                        <?php endif; ?>
                     </div>
                 </form>
             </div>
