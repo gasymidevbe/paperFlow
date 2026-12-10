@@ -1,0 +1,73 @@
+erDiagram
+    USERS {
+        INT id PK
+        VARCHAR name
+        VARCHAR email UK
+        VARCHAR password "hash only"
+        VARCHAR role
+        DATETIME created_at
+        DATETIME updated_at
+        DATETIME deleted_at "nullable"
+    }
+
+    CUSTOMERS {
+        INT id PK
+        VARCHAR last_name
+        VARCHAR first_name "nullable"
+        VARCHAR phone "nullable"
+        VARCHAR email "nullable"
+        VARCHAR address "nullable"
+        DATETIME created_at
+        DATETIME updated_at
+        DATETIME deleted_at "nullable"
+    }
+
+    CATEGORIES {
+        INT id PK
+        VARCHAR name UK
+        TEXT description "nullable"
+        DATETIME created_at
+        DATETIME updated_at
+        DATETIME deleted_at "nullable"
+    }
+
+    PRODUCTS {
+        INT id PK
+        INT category_id FK
+        VARCHAR name
+        TEXT description "nullable"
+        VARCHAR reference UK "nullable"
+        DECIMAL price
+        INT stock_quantity
+        DATETIME created_at
+        DATETIME updated_at
+        DATETIME deleted_at "nullable"
+    }
+
+    ORDERS {
+        INT id PK
+        INT customer_id FK
+        INT user_id FK
+        DATETIME order_date
+        DECIMAL total_amount
+        VARCHAR status
+        DATETIME created_at
+        DATETIME updated_at
+        DATETIME deleted_at "nullable"
+    }
+
+    ORDER_LINES {
+        INT id PK
+        INT order_id FK
+        INT product_id FK
+        INT quantity
+        DECIMAL unit_price
+        DECIMAL subtotal
+        DATETIME deleted_at "nullable"
+    }
+
+    CUSTOMERS ||--o{ ORDERS : places
+    USERS ||--o{ ORDERS : records
+    CATEGORIES ||--o{ PRODUCTS : classifies
+    ORDERS ||--|{ ORDER_LINES : contains
+    PRODUCTS ||--o{ ORDER_LINES : appears_in

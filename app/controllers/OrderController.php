@@ -373,7 +373,6 @@ class OrderController {
       Flight::redirect('/order-form.html?success=' . $success, 303);
       return;
     }
-
     Flight::redirect('/order-list.html?success=' . $success, 303);
   }
 

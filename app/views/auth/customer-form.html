@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= !empty($values['id']) ? 'Modifier le client' : 'Ajouter un client' ?> - PaperFlow</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="bg-body-tertiary">
+    <main class="container py-4 py-lg-5">
+        <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h1 class="h3 mb-1"><?= !empty($values['id']) ? 'Modifier le client' : 'Ajouter un client' ?></h1>
+                <p class="text-body-secondary mb-0">Renseignez les informations du client.</p>
+            </div>
+            <a class="btn btn-outline-primary" href="/customers.html">Voir la liste clients</a>
+        </header>
+
+        <?php if (isset($errors['_global'])): ?>
+            <div class="alert alert-danger" role="alert">
+                <?= htmlspecialchars($errors['_global'], ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
+
+        <section class="card" style="max-width: 42rem;">
+            <div class="card-body">
+                <form method="post" action="/customers">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="id" value="<?= htmlspecialchars((string)($values['id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+
+                    <div class="mb-3">
+                        <label class="form-label" for="last_name">Nom *</label>
+                        <input class="form-control" id="last_name" name="last_name" maxlength="100" required
+                               value="<?= htmlspecialchars((string)($values['last_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <?php if (isset($errors['last_name'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['last_name'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="first_name">Prénom</label>
+                        <input class="form-control" id="first_name" name="first_name" maxlength="100"
+                               value="<?= htmlspecialchars((string)($values['first_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <?php if (isset($errors['first_name'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['first_name'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="phone">Téléphone</label>
+                        <input class="form-control" id="phone" name="phone" type="tel" maxlength="30"
+                               value="<?= htmlspecialchars((string)($values['phone'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <?php if (isset($errors['phone'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['phone'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="email">E-mail</label>
+                        <input class="form-control" id="email" name="email" type="email" maxlength="150"
+                               value="<?= htmlspecialchars((string)($values['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <?php if (isset($errors['email'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['email'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="address">Adresse</label>
+                        <textarea class="form-control" id="address" name="address" maxlength="255" rows="2"><?= htmlspecialchars((string)($values['address'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
+                        <?php if (isset($errors['address'])): ?>
+                            <div class="form-text text-danger"><?= htmlspecialchars($errors['address'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-primary" type="submit">
+                            <?= !empty($values['id']) ? 'Enregistrer' : 'Ajouter le client' ?>
+                        </button>
+                        <a class="btn btn-outline-secondary" href="/customers.html">Annuler</a>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
