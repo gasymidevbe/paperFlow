@@ -8,17 +8,36 @@ class OrderController {
   }
 
   public static function getTodaysOrders() {
+    return self::fetchOrders(date('Y-m-d'));
+  }
+
+  public static function getPendingOrders() {
+    return self::fetchOrders(null, 'en attente');
+  }
+
+  private static function fetchOrders($date = null, $status = null) {
+    $where = ['1 = 1' . self::activeOrderClause('o')];
+    $parameters = [];
+    if ($date !== null) {
+      $where[] = 'DATE(o.order_date) = :today';
+      $parameters[':today'] = $date;
+    }
+    if ($status !== null) {
+      $where[] = 'o.status = :status';
+      $parameters[':status'] = $status;
+    }
+
     $statement = Flight::db()->prepare(
       'SELECT o.id, o.order_date, o.total_amount, o.status,
               c.first_name, c.last_name, COUNT(ol.id) AS line_count
        FROM orders o
        JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
        LEFT JOIN order_lines ol ON ol.order_id = o.id' . self::activeOrderLineClause('ol') . '
-       WHERE DATE(o.order_date) = :today' . self::activeOrderClause('o') . '
+       WHERE ' . implode(' AND ', $where) . '
        GROUP BY o.id, o.order_date, o.total_amount, o.status, c.first_name, c.last_name
        ORDER BY o.order_date DESC, o.id DESC'
     );
-    $statement->execute([':today' => date('Y-m-d')]);
+    $statement->execute($parameters);
 
     return $statement->fetchAll();
   }

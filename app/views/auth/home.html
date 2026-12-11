@@ -23,7 +23,7 @@
         </header>
 
         <section class="row g-3 mb-4" aria-label="Résumé des commandes du jour">
-            <div class="col-sm-6">
+            <div class="col-sm-4">
                 <article class="card h-100">
                     <div class="card-body">
                         <h2 class="h6 text-body-secondary">Commandes du jour</h2>
@@ -31,11 +31,19 @@
                     </div>
                 </article>
             </div>
-            <div class="col-sm-6">
+            <div class="col-sm-4">
                 <article class="card h-100">
                     <div class="card-body">
                         <h2 class="h6 text-body-secondary">Total des commandes</h2>
                         <p class="display-6 mb-0"><?= number_format((float)$orderTotal, 2, ',', ' ') ?> Ar</p>
+                    </div>
+                </article>
+            </div>
+            <div class="col-sm-4">
+                <article class="card h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-body-secondary">Commandes en attente</h2>
+                        <p class="display-6 mb-0"><?= count($pendingOrders) ?></p>
                     </div>
                 </article>
             </div>
@@ -73,6 +81,40 @@
                         <?php endforeach; ?>
                         <?php if ($orders === []): ?>
                             <tr><td class="py-4 text-center text-body-secondary" colspan="6">Aucune commande aujourd'hui.</td></tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card mb-4" aria-labelledby="pending-orders-title">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 class="h5 mb-0" id="pending-orders-title">Commandes en attente</h2>
+                <a class="btn btn-sm btn-outline-primary" href="/orders.html?status=en%20attente">Voir les commandes en attente</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">N°</th>
+                            <th>Client</th>
+                            <th>Date</th>
+                            <th>Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($pendingOrders as $order): ?>
+                            <tr>
+                                <td class="ps-3 fw-semibold">
+                                    <a href="/order-details.html?id=<?= (int)$order['id'] ?>">#<?= (int)$order['id'] ?></a>
+                                </td>
+                                <td><?= htmlspecialchars(trim(($order['first_name'] ?? '') . ' ' . ($order['last_name'] ?? '')), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars(date('d/m/Y H:i', strtotime($order['order_date'])), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= number_format((float)$order['total_amount'], 2, ',', ' ') ?> Ar</td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <?php if ($pendingOrders === []): ?>
+                            <tr><td class="py-4 text-center text-body-secondary" colspan="4">Aucune commande en attente.</td></tr>
                         <?php endif; ?>
                     </tbody>
                 </table>

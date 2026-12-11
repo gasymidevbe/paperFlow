@@ -13,8 +13,10 @@ class AuthController {
     }
 
     $orders = OrderController::getTodaysOrders();
+    $pendingOrders = OrderController::getPendingOrders();
     Flight::render('auth/home', [
       'orders' => $orders,
+      'pendingOrders' => $pendingOrders,
       'today' => date('d/m/Y'),
       'orderCount' => count($orders),
       'orderTotal' => array_sum(array_column($orders, 'total_amount')),
