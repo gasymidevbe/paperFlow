@@ -3,15 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Accueil - PaperFlow</title>
+    <title>Tableau de bord - PaperFlow</title>
     <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
     <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="bg-body-tertiary">
     <main class="container py-4 py-lg-5">
-        <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-5">
+        <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
             <div>
-                <h1 class="h3 mb-1">PaperFlow</h1>
+                <h1 class="h3 mb-1">Tableau de bord</h1>
+                <p class="text-body-secondary mb-0">Résumé des commandes du <?= htmlspecialchars($today, ENT_QUOTES, 'UTF-8') ?></p>
             </div>
             <div class="d-flex align-items-center gap-3">
                 <span class="text-body-secondary"><?= htmlspecialchars($_SESSION['user_name'] ?? 'Utilisateur', ENT_QUOTES, 'UTF-8') ?></span>
@@ -21,54 +22,70 @@
             </div>
         </header>
 
+        <section class="row g-3 mb-4" aria-label="Résumé des commandes du jour">
+            <div class="col-sm-6">
+                <article class="card h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-body-secondary">Commandes du jour</h2>
+                        <p class="display-6 mb-0"><?= (int)$orderCount ?></p>
+                    </div>
+                </article>
+            </div>
+            <div class="col-sm-6">
+                <article class="card h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-body-secondary">Total des commandes</h2>
+                        <p class="display-6 mb-0"><?= number_format((float)$orderTotal, 2, ',', ' ') ?> Ar</p>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <section class="card mb-4" aria-labelledby="today-orders-title">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 class="h5 mb-0" id="today-orders-title">Commandes du jour</h2>
+                <a class="btn btn-sm btn-outline-primary" href="/orders.html">Toutes les commandes</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">N°</th>
+                            <th>Client</th>
+                            <th>Heure</th>
+                            <th>Articles</th>
+                            <th>Total</th>
+                            <th>Statut</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($orders as $order): ?>
+                            <tr>
+                                <td class="ps-3 fw-semibold">
+                                    <a href="/order-details.html?id=<?= (int)$order['id'] ?>">#<?= (int)$order['id'] ?></a>
+                                </td>
+                                <td><?= htmlspecialchars(trim(($order['first_name'] ?? '') . ' ' . ($order['last_name'] ?? '')), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= htmlspecialchars(date('H:i', strtotime($order['order_date'])), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td><?= (int)$order['line_count'] ?></td>
+                                <td><?= number_format((float)$order['total_amount'], 2, ',', ' ') ?> Ar</td>
+                                <td><span class="badge text-bg-secondary"><?= htmlspecialchars($order['status'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <?php if ($orders === []): ?>
+                            <tr><td class="py-4 text-center text-body-secondary" colspan="6">Aucune commande aujourd'hui.</td></tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
         <section aria-labelledby="modules-title">
             <h2 class="h5 mb-3" id="modules-title">Accès rapide</h2>
-            <div class="row g-3">
-                <div class="col-sm-6 col-lg-4">
-                    <a class="card h-100 text-decoration-none text-reset" href="/dashboard.html">
-                        <div class="card-body">
-                            <i class="bi bi-speedometer2 fs-3 text-primary"></i>
-                            <h3 class="h5 mt-3">Dashboard</h3>
-                            <p class="text-body-secondary mb-0">Accéder au tableau de bord.</p>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-sm-6 col-lg-4">
-                    <a class="card h-100 text-decoration-none text-reset" href="/customers.html">
-                        <div class="card-body">
-                            <i class="bi bi-person-vcard fs-3 text-primary"></i>
-                            <h3 class="h5 mt-3">Clients</h3>
-                            <p class="text-body-secondary mb-0">Consulter et gérer les clients.</p>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-sm-6 col-lg-4">
-                    <a class="card h-100 text-decoration-none text-reset" href="/employees.html">
-                        <div class="card-body">
-                            <i class="bi bi-person-badge fs-3 text-primary"></i>
-                            <h3 class="h5 mt-3">Employés</h3>
-                            <p class="text-body-secondary mb-0">Accéder à la section employés.</p>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-sm-6 col-lg-4">
-                    <a class="card h-100 text-decoration-none text-reset" href="/products.html">
-                        <div class="card-body">
-                            <i class="bi bi-box fs-3 text-primary"></i>
-                            <h3 class="h5 mt-3">Produits</h3>
-                            <p class="text-body-secondary mb-0">Consulter le catalogue de produits.</p>
-                        </div>
-                    </a>
-                </div>
-                <div class="col-sm-6 col-lg-4">
-                    <a class="card h-100 text-decoration-none text-reset" href="/orders.html">
-                        <div class="card-body">
-                            <i class="bi bi-bag-check fs-3 text-primary"></i>
-                            <h3 class="h5 mt-3">Commandes</h3>
-                            <p class="text-body-secondary mb-0">Consulter les commandes.</p>
-                        </div>
-                    </a>
-                </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-primary" href="/customers.html">Clients</a>
+                <a class="btn btn-outline-primary" href="/employees.html">Employés</a>
+                <a class="btn btn-outline-primary" href="/products.html">Produits</a>
+                <a class="btn btn-primary" href="/orders.html">Commandes</a>
             </div>
         </section>
     </main>

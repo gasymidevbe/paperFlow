@@ -12,7 +12,13 @@ class AuthController {
       return;
     }
 
-    Flight::render('auth/home');
+    $orders = OrderController::getTodaysOrders();
+    Flight::render('auth/home', [
+      'orders' => $orders,
+      'today' => date('d/m/Y'),
+      'orderCount' => count($orders),
+      'orderTotal' => array_sum(array_column($orders, 'total_amount')),
+    ]);
   }
 
   public static function showPage($page) {

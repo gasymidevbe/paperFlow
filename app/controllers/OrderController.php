@@ -7,6 +7,22 @@ class OrderController {
     self::renderList();
   }
 
+  public static function getTodaysOrders() {
+    $statement = Flight::db()->prepare(
+      'SELECT o.id, o.order_date, o.total_amount, o.status,
+              c.first_name, c.last_name, COUNT(ol.id) AS line_count
+       FROM orders o
+       JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
+       LEFT JOIN order_lines ol ON ol.order_id = o.id' . self::activeOrderLineClause('ol') . '
+       WHERE DATE(o.order_date) = :today' . self::activeOrderClause('o') . '
+       GROUP BY o.id, o.order_date, o.total_amount, o.status, c.first_name, c.last_name
+       ORDER BY o.order_date DESC, o.id DESC'
+    );
+    $statement->execute([':today' => date('Y-m-d')]);
+
+    return $statement->fetchAll();
+  }
+
   public static function form() {
     if (isset($_GET['edit']) && !self::canManageOrders()) {
       Flight::halt(403, 'Accès refusé.', false);
