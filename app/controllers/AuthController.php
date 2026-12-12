@@ -14,7 +14,7 @@ class AuthController {
 
     $orders = OrderController::getTodaysOrders();
     $pendingOrders = OrderController::getPendingOrders();
-    Flight::render('auth/home', [
+    Flight::render('auth/dashboard/home', [
       'orders' => $orders,
       'pendingOrders' => $pendingOrders,
       'today' => date('d/m/Y'),

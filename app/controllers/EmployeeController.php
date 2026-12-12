@@ -34,7 +34,7 @@ class EmployeeController {
        LIMIT ' . $perPage . ' OFFSET ' . ($perPage * ($page - 1))
     )->fetchAll();
 
-    Flight::render('auth/employees', [
+    Flight::render('auth/employees/employees', [
       'employees' => $employees,
       'page' => $page,
       'totalPages' => $totalPages,
@@ -63,8 +63,7 @@ class EmployeeController {
     $statement->execute([':id' => $id]);
     $employee = $statement->fetch();
     if (!$employee) {
-      http_response_code(404);
-      self::renderDetails(null, [], 'Cet employé est introuvable.');
+      ErrorController::showNotFound('Cet employé est introuvable.');
       return;
     }
 
@@ -111,8 +110,7 @@ class EmployeeController {
     $employeeQuery->execute([':id' => (int)$id]);
     $employee = $employeeQuery->fetch();
     if (!$employee) {
-      http_response_code(404);
-      self::renderDetails(null, [], 'Cet employé est introuvable.');
+      ErrorController::showNotFound('Cet employé est introuvable.');
       return;
     }
 
@@ -203,7 +201,7 @@ class EmployeeController {
 
   private static function renderDetails($employee, array $roles, $error, $success = '') {
     self::ensureCsrfToken();
-    Flight::render('auth/employee-details', [
+    Flight::render('auth/employees/employee-details', [
       'employee' => $employee,
       'roles' => $roles,
       'errors' => $error === '' ? [] : ['_global' => $error],

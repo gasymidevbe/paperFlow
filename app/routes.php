@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/controllers/AuthController.php';
+require_once __DIR__ . '/controllers/ErrorController.php';
 require_once __DIR__ . '/controllers/EmployeeController.php';
 require_once __DIR__ . '/controllers/CustomerController.php';
 require_once __DIR__ . '/controllers/ProductController.php';
@@ -9,6 +10,32 @@ require_once __DIR__ . '/services/Validator.php';
 require_once __DIR__ . '/services/TableSort.php';
 require_once __DIR__ . '/services/UserService.php';
 require_once __DIR__ . '/repositories/UserRepository.php';
+
+Flight::map('notFound', function () {
+    ErrorController::showNotFound();
+});
+Flight::map('halt', function ($code = 200, $message = '', $actuallyExit = true) {
+    if ($code === 403) {
+        ErrorController::showForbidden();
+        if ($actuallyExit) {
+            exit();
+        }
+        return;
+    }
+
+    if (Flight::response()->getHeader('Cache-Control') === null) {
+        Flight::response()->cache(0);
+    }
+
+    Flight::response()
+        ->clearBody()
+        ->status($code)
+        ->write($message)
+        ->send();
+    if ($actuallyExit) {
+        exit();
+    }
+});
 
 Flight::route('GET /login', ['AuthController', 'showLogin']);
 Flight::route('POST /login', ['AuthController', 'postLogin']);
@@ -38,6 +65,8 @@ Flight::route('POST /customers', ['CustomerController', 'save'])
 Flight::route('POST /customers/delete', ['CustomerController', 'delete'])
     ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('GET /products.html', ['ProductController', 'index'])
+    ->addMiddleware(Authorization::minimumRole('gestionnaire'));
+Flight::route('GET /product-details.html', ['ProductController', 'details'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));
 Flight::route('GET /product-form.html', ['ProductController', 'form'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));

@@ -84,8 +84,7 @@ class CustomerController {
       $exists = $pdo->prepare('SELECT 1 FROM customers WHERE id = :id' . self::activeCustomerClause());
       $exists->execute([':id' => (int)$values['id']]);
       if (!$exists->fetchColumn()) {
-        http_response_code(404);
-        self::renderForm(['_global' => 'Ce client n’existe plus.']);
+        ErrorController::showNotFound('Ce client n’existe plus.');
         return;
       }
     }
@@ -133,8 +132,7 @@ class CustomerController {
     }
 
     if ($statement->rowCount() === 0) {
-      http_response_code(404);
-      self::renderList(['_global' => 'Ce client n’existe plus.']);
+      ErrorController::showNotFound('Ce client n’existe plus.');
       return;
     }
 
@@ -171,7 +169,7 @@ class CustomerController {
        LIMIT ' . $perPage . ' OFFSET ' . ($perPage * ($page - 1))
     )->fetchAll();
 
-    Flight::render('auth/customer-list', [
+    Flight::render('auth/customers/customer-list', [
       'customers' => $customers,
       'page' => $page,
       'totalPages' => $totalPages,
@@ -200,13 +198,13 @@ class CustomerController {
         $statement->execute([':id' => $id]);
         $values = $statement->fetch() ?: [];
         if ($values === []) {
-          http_response_code(404);
-          $errors['_global'] = 'Ce client n’existe plus.';
+          ErrorController::showNotFound('Ce client n’existe plus.');
+          return;
         }
       }
     }
 
-    Flight::render('auth/customer-form', [
+    Flight::render('auth/customers/customer-form', [
       'errors' => $errors,
       'values' => $values,
       'csrfToken' => $_SESSION['customers_csrf_token'],

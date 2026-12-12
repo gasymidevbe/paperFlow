@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Page introuvable - PaperFlow</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="bg-body-tertiary">
+    <main class="container min-vh-100 d-flex align-items-center justify-content-center py-5">
+        <section class="card shadow-sm text-center" style="max-width: 32rem;">
+            <div class="card-body p-4 p-md-5">
+                <p class="display-1 fw-bold text-primary mb-0">404</p>
+                <h1 class="h3 mb-3">Page introuvable</h1>
+                <p class="text-body-secondary"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></p>
+                <a class="btn btn-primary" href="<?= isset($_SESSION['user_id']) ? '/' : '/login' ?>">
+                    <?= isset($_SESSION['user_id']) ? "Retour à l'accueil" : 'Se connecter' ?>
+                </a>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

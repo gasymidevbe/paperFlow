@@ -29,7 +29,6 @@ class Authorization {
 
       $role = (string)($_SESSION['user_role'] ?? '');
       if (!in_array($role, $allowedRoles, true)) {
-        Flight::halt(403, 'Accès refusé.', false);
         return false;
       }
 
@@ -49,7 +48,6 @@ class Authorization {
       $minimumLevel = self::ROLE_LEVELS[$minimumRole] ?? PHP_INT_MAX;
 
       if ($roleLevel < $minimumLevel) {
-        Flight::halt(403, 'Accès refusé.', false);
         return false;
       }
 

@@ -55,7 +55,7 @@ class OrderController {
     $orderId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($orderId === false) {
       Flight::response()->status(400);
-      Flight::render('auth/order-details', [
+      Flight::render('auth/orders/order-details', [
         'order' => null,
         'items' => [],
         'error' => 'Identifiant de commande invalide.',
@@ -76,12 +76,7 @@ class OrderController {
     $statement->execute([':id' => $orderId]);
     $order = $statement->fetch();
     if (!$order) {
-      Flight::response()->status(404);
-      Flight::render('auth/order-details', [
-        'order' => null,
-        'items' => [],
-        'error' => 'Cette commande est introuvable.',
-      ]);
+      ErrorController::showNotFound('Cette commande est introuvable.');
       return;
     }
 
@@ -94,7 +89,7 @@ class OrderController {
     );
     $statement->execute([':order_id' => $orderId]);
 
-    Flight::render('auth/order-details', [
+    Flight::render('auth/orders/order-details', [
       'order' => $order,
       'items' => $statement->fetchAll(),
       'error' => '',
@@ -207,8 +202,7 @@ class OrderController {
         $existingOrder->execute([':id' => $orderId]);
         if (!$existingOrder->fetchColumn()) {
           $pdo->rollBack();
-          Flight::response()->status(404);
-          self::renderList(['_global' => 'Cette commande n’existe plus.']);
+          ErrorController::showNotFound('Cette commande n’existe plus.');
           return;
         }
 
@@ -433,8 +427,7 @@ class OrderController {
       $order->execute([':id' => $orderId]);
       if (!$order->fetchColumn()) {
         $pdo->rollBack();
-        Flight::response()->status(404);
-        self::renderList(['_global' => 'Cette commande n’existe plus.']);
+        ErrorController::showNotFound('Cette commande n’existe plus.');
         return;
       }
 
@@ -548,38 +541,38 @@ class OrderController {
     }
     $perPage = 5;
     $pageButton = $_GET['page'] ?? 1;
-    $page = filter_var($pageButton ?? '1', FILTER_VALIDATE_INT);
-    
+    $page = filter_var($pageButton, FILTER_VALIDATE_INT);
+    $page = $page !== false && $page >= 1 ? $page : 1;
+
+    $totalStatement = $pdo->prepare(
+      'SELECT COUNT(DISTINCT o.id)
+       FROM orders o
+       JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
+       WHERE ' . implode(' AND ', $where)
+    );
+    $totalStatement->execute($parameters);
+    $totalOrders = (int)$totalStatement->fetchColumn();
+    $totalPages = max(1, (int)ceil($totalOrders / $perPage));
+    $page = min($page, $totalPages);
+
     $statement = $pdo->prepare(
       'SELECT o.id, o.order_date, o.total_amount, o.status,
               c.first_name, c.last_name, COUNT(ol.id) AS line_count
        FROM orders o
        JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
        LEFT JOIN order_lines ol ON ol.order_id = o.id' . self::activeOrderLineClause('ol') . '
-       WHERE ' . implode(' AND ', $where) . ' 
+       WHERE ' . implode(' AND ', $where) . '
        GROUP BY o.id, o.order_date, o.total_amount, o.status, c.first_name, c.last_name
        ORDER BY ' . $sort['order_by'] . '
        LIMIT ' . $perPage . ' OFFSET ' . ($perPage * ($page - 1))
     );
-    // limit c'est le nombre d'element a prendre dans une liste 
-    // offset c'est le nombre d'element a sauter dans une liste : si on est a on saute rien 
 
-    // Pour la logique du pagination :
-    // on passe d'abord $page avec une valeur de 1 a la vue 
-    // ensuite on recupere dans le lien puis on calcul $page -1 quand on clique le bouton 
-    // apres avoir cliquer ?page vaut 0 parce que 1-1 = 0
-    // mais vu que max (1, $page - 1) on ne peut pas avoir une valeur de page < 1
-    // puis ?page est recupere dans le controller car est != de null
-    // ensuite on recalcule $page avec filter_var pour etre sur que c'est un entier
-    // ensuite on calcul le offset avec $perPage * ($page - 1) pour savoir combien d'element on doit sauter
-    
-    
-    
     $statement->execute($parameters);
     $orders = $statement->fetchAll();
 
-    Flight::render('auth/order-list', [
+    Flight::render('auth/orders/order-list', [
       'page' => $page,
+      'totalPages' => $totalPages,
       'orders' => $orders,
       'errors' => $errors,
       'csrfToken' => $_SESSION['orders_csrf_token'],
@@ -606,9 +599,8 @@ class OrderController {
         $order->execute([':id' => $orderId]);
         $orderData = $order->fetch();
         if (!$orderData) {
-          Flight::response()->status(404);
-          $errors['_global'] = 'Cette commande n’existe plus.';
-          $values = ['id' => (string)$orderId];
+          ErrorController::showNotFound('Cette commande n’existe plus.');
+          return;
         } else {
           $lines = $pdo->prepare(
             'SELECT product_id, quantity
@@ -668,7 +660,7 @@ class OrderController {
     $productQuery->execute($productParameters);
     $products = $productQuery->fetchAll();
 
-    Flight::render('auth/order-form', [
+    Flight::render('auth/orders/order-form', [
       'customers' => $customers,
       'products' => $products,
       'errors' => $errors,

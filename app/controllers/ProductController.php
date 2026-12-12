@@ -4,6 +4,37 @@ class ProductController {
     self::renderList();
   }
 
+  public static function details() {
+    $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($id === false) {
+      Flight::response()->status(400);
+      Flight::render('auth/products/product-details', [
+        'product' => null,
+        'error' => 'Identifiant produit invalide.',
+      ]);
+      return;
+    }
+
+    $statement = Flight::db()->prepare(
+      'SELECT p.id, p.name, p.description, p.reference, p.price, p.stock_quantity,
+              p.created_at, p.updated_at, c.name AS category_name
+       FROM products p
+       JOIN categories c ON c.id = p.category_id' . self::activeProductClause('p') . self::activeCategoryClause('c') . '
+       WHERE p.id = :id'
+    );
+    $statement->execute([':id' => $id]);
+    $product = $statement->fetch();
+    if (!$product) {
+      ErrorController::showNotFound('Ce produit est introuvable.');
+      return;
+    }
+
+    Flight::render('auth/products/product-details', [
+      'product' => $product,
+      'error' => '',
+    ]);
+  }
+
   public static function form() {
     self::renderForm();
   }
@@ -117,8 +148,7 @@ class ProductController {
       $exists = $pdo->prepare('SELECT 1 FROM products WHERE id = :id' . self::activeProductClause());
       $exists->execute([':id' => (int)$values['id']]);
       if (!$exists->fetchColumn()) {
-        http_response_code(404);
-        self::renderForm(['_global' => 'Ce produit n’existe plus.']);
+        ErrorController::showNotFound('Ce produit n’existe plus.');
         return;
       }
     }
@@ -166,8 +196,7 @@ class ProductController {
     }
 
     if ($statement->rowCount() === 0) {
-      http_response_code(404);
-      self::renderList(['_global' => 'Ce produit n’existe plus.']);
+      ErrorController::showNotFound('Ce produit n’existe plus.');
       return;
     }
 
@@ -232,7 +261,7 @@ class ProductController {
     $statement->execute($parameters);
     $products = $statement->fetchAll();
 
-    Flight::render('auth/product-list', [
+    Flight::render('auth/products/product-list', [
       'products' => $products,
       'page' => $page,
       'totalPages' => $totalPages,
@@ -266,13 +295,13 @@ class ProductController {
         $statement->execute([':id' => $id]);
         $values = $statement->fetch() ?: [];
         if ($values === []) {
-          http_response_code(404);
-          $errors['_global'] = 'Ce produit n’existe plus.';
+          ErrorController::showNotFound('Ce produit n’existe plus.');
+          return;
         }
       }
     }
 
-    Flight::render('auth/product-form', [
+    Flight::render('auth/products/product-form', [
       'categories' => $categories,
       'errors' => $errors,
       'values' => $values,
