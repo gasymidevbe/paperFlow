@@ -201,22 +201,42 @@ class ProductController {
       'price' => 'p.price',
       'stock' => 'p.stock_quantity',
     ], 'name', 'asc', 'p.id');
+    $perPage = 5;
+    $pageButton = $_GET['page'] ?? 1;
+    $page = filter_var($pageButton, FILTER_VALIDATE_INT);
+    $page = $page !== false && $page >= 1 ? $page : 1;
+
     $sql = 'SELECT p.id, p.name, p.description, p.reference, p.price, p.stock_quantity, c.name AS category_name
+       FROM products p
+       JOIN categories c ON c.id = p.category_id' . self::activeProductClause('p') . self::activeCategoryClause('c') . '
+       WHERE 1 = 1';
+    $countSql = 'SELECT COUNT(*)
        FROM products p
        JOIN categories c ON c.id = p.category_id' . self::activeProductClause('p') . self::activeCategoryClause('c') . '
        WHERE 1 = 1';
     $parameters = [];
     if ($categoryFilter !== '') {
       $sql .= ' AND p.category_id = :category_id';
+      $countSql .= ' AND p.category_id = :category_id';
       $parameters[':category_id'] = (int)$categoryFilter;
     }
-    $sql .= ' ORDER BY ' . $sort['order_by'];
+    $totalStatement = $pdo->prepare($countSql);
+    $totalStatement->execute($parameters);
+    $totalProducts = (int)$totalStatement->fetchColumn();
+    $totalPages = max(1, (int)ceil($totalProducts / $perPage));
+    $page = min($page, $totalPages);
+
+    $sql .= ' ORDER BY ' . $sort['order_by']
+      . ' LIMIT ' . $perPage . ' OFFSET ' . ($perPage * ($page - 1));
     $statement = $pdo->prepare($sql);
     $statement->execute($parameters);
     $products = $statement->fetchAll();
 
     Flight::render('auth/product-list', [
       'products' => $products,
+      'page' => $page,
+      'totalPages' => $totalPages,
+      'totalProducts' => $totalProducts,
       'categories' => $categories,
       'categoryFilter' => $categoryFilter,
       'errors' => $errors,

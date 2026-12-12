@@ -8,17 +8,37 @@ class EmployeeController {
       'email' => 'u.email',
       'role' => 'r.name',
     ], 'name', 'asc', 'u.id');
+    $perPage = 5;
+    $pageButton = $_GET['page'] ?? 1;
+    $page = filter_var($pageButton, FILTER_VALIDATE_INT);
+    $page = $page !== false && $page >= 1 ? $page : 1;
+
+    $pdo = Flight::db();
+    $totalEmployees = (int)$pdo->query(
+      'SELECT COUNT(*)
+       FROM users u
+       JOIN roles r ON r.id = u.role_id
+       WHERE LOWER(r.name) IN (\'admin\', \'administrateur\', \'gestionnaire\', \'utilisateur\')
+         AND u.deleted_at IS NULL'
+    )->fetchColumn();
+    $totalPages = max(1, (int)ceil($totalEmployees / $perPage));
+    $page = min($page, $totalPages);
+
     $employees = Flight::db()->query(
       'SELECT u.id, u.name, u.email, r.name AS role
        FROM users u
        JOIN roles r ON r.id = u.role_id
        WHERE LOWER(r.name) IN (\'admin\', \'administrateur\', \'gestionnaire\', \'utilisateur\')
          AND u.deleted_at IS NULL
-       ORDER BY ' . $sort['order_by']
+       ORDER BY ' . $sort['order_by'] . '
+       LIMIT ' . $perPage . ' OFFSET ' . ($perPage * ($page - 1))
     )->fetchAll();
 
     Flight::render('auth/employees', [
       'employees' => $employees,
+      'page' => $page,
+      'totalPages' => $totalPages,
+      'totalEmployees' => $totalEmployees,
       'success' => $_GET['success'] ?? '',
       'sort' => $sort,
     ]);

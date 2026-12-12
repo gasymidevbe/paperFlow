@@ -151,15 +151,31 @@ class CustomerController {
       'phone' => 'phone',
       'address' => 'address',
     ], 'last_name', 'asc', 'id');
-    $customers = Flight::db()->query(
+    $perPage = 5;
+    $pageButton = $_GET['page'] ?? 1;
+    $page = filter_var($pageButton, FILTER_VALIDATE_INT);
+    $page = $page !== false && $page >= 1 ? $page : 1;
+
+    $pdo = Flight::db();
+    $totalCustomers = (int)$pdo->query(
+      'SELECT COUNT(*) FROM customers WHERE 1 = 1' . self::activeCustomerClause()
+    )->fetchColumn();
+    $totalPages = max(1, (int)ceil($totalCustomers / $perPage));
+    $page = min($page, $totalPages);
+
+    $customers = $pdo->query(
       'SELECT id, last_name, first_name, phone, email, address
        FROM customers
        WHERE 1 = 1' . self::activeCustomerClause() . '
-       ORDER BY ' . $sort['order_by']
+       ORDER BY ' . $sort['order_by'] . '
+       LIMIT ' . $perPage . ' OFFSET ' . ($perPage * ($page - 1))
     )->fetchAll();
 
     Flight::render('auth/customer-list', [
       'customers' => $customers,
+      'page' => $page,
+      'totalPages' => $totalPages,
+      'totalCustomers' => $totalCustomers,
       'errors' => $errors,
       'csrfToken' => $_SESSION['customers_csrf_token'],
       'success' => $_GET['success'] ?? '',
