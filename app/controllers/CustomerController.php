@@ -4,6 +4,35 @@ class CustomerController {
     self::renderList();
   }
 
+  public static function details() {
+    $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($id === false) {
+      Flight::response()->status(400);
+      Flight::render('auth/customers/customer-details', [
+        'customer' => null,
+        'error' => 'Identifiant client invalide.',
+      ]);
+      return;
+    }
+
+    $statement = Flight::db()->prepare(
+      'SELECT id, last_name, first_name, phone, email, address, created_at, updated_at
+       FROM customers
+       WHERE id = :id' . self::activeCustomerClause()
+    );
+    $statement->execute([':id' => $id]);
+    $customer = $statement->fetch();
+    if (!$customer) {
+      ErrorController::showNotFound('Ce client est introuvable.');
+      return;
+    }
+
+    Flight::render('auth/customers/customer-details', [
+      'customer' => $customer,
+      'error' => '',
+    ]);
+  }
+
   public static function form() {
     self::renderForm();
   }

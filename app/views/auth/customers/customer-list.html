@@ -64,7 +64,9 @@
                         <?php foreach ($customers as $customer): ?>
                             <tr>
                                 <td class="ps-3 fw-semibold">
-                                    <?= htmlspecialchars(trim(($customer['first_name'] ?? '') . ' ' . $customer['last_name']), ENT_QUOTES, 'UTF-8') ?>
+                                    <a href="/customer-details.html?id=<?= (int)$customer['id'] ?>">
+                                        <?= htmlspecialchars(trim(($customer['first_name'] ?? '') . ' ' . $customer['last_name']), ENT_QUOTES, 'UTF-8') ?>
+                                    </a>
                                 </td>
                                 <td>
                                     <?php if (!empty($customer['email'])): ?>

@@ -62,6 +62,8 @@ Flight::route('GET /customer-form.html', ['CustomerController', 'form'])
     ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('POST /customers', ['CustomerController', 'save'])
     ->addMiddleware(Authorization::minimumRole('administrateur'));
+Flight::route('GET /customer-details.html', ['CustomerController', 'details'])
+    ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('POST /customers/delete', ['CustomerController', 'delete'])
     ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('GET /products.html', ['ProductController', 'index'])
