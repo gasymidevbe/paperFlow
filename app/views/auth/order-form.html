@@ -21,7 +21,7 @@
                     <a class="btn btn-outline-secondary" href="/">Accueil</a>
                 <?php endif; ?>
                 <?php if (in_array(($_SESSION['user_role'] ?? ''), ['gestionnaire', 'administrateur', 'admin'], true)): ?>
-                    <a class="btn btn-outline-primary" href="/orders.html">Liste des commandes</a>
+                    <a class="btn btn-outline-primary" href="/order-list.html">Liste des commandes</a>
                 <?php endif; ?>
                 <form method="post" action="/logout">
                     <button class="btn btn-outline-secondary" type="submit">Déconnexion</button>
@@ -143,7 +143,7 @@
                             <?= !empty($values['id']) ? 'Enregistrer les modifications' : 'Créer la commande' ?>
                         </button>
                         <?php if (in_array(($_SESSION['user_role'] ?? ''), ['gestionnaire', 'administrateur', 'admin'], true)): ?>
-                            <a class="btn btn-outline-secondary" href="/orders.html">Annuler</a>
+                            <a class="btn btn-outline-secondary" href="/order-list.html">Annuler</a>
                         <?php endif; ?>
                     </div>
                 </form>

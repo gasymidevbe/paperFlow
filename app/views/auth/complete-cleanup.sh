@@ -6,7 +6,7 @@ cd "/Users/silkalns/Library/Mobile Documents/com~apple~CloudDocs/DevProject/Boot
 
 echo "Starting complete cleanup of inline styles..."
 
-for file in calendar.html files.html help.html messages.html orders.html products.html reports.html security.html settings.html; do
+for file in calendar.html files.html help.html messages.html order-list.html products.html reports.html security.html settings.html; do
     echo "Processing $file..."
     
     # Create backup

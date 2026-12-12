@@ -16,7 +16,7 @@
             </div>
             <div class="d-flex gap-2">
                 <?php if (($_SESSION['user_role'] ?? '') === 'gestionnaire'): ?>
-                    <a class="btn btn-outline-secondary" href="/orders.html">Commandes</a>
+                    <a class="btn btn-outline-secondary" href="/order-list.html">Commandes</a>
                 <?php elseif (($_SESSION['user_role'] ?? '') === 'administrateur'): ?>
                     <a class="btn btn-outline-secondary" href="/">Accueil</a>
                 <?php endif; ?>

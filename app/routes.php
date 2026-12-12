@@ -45,7 +45,7 @@ Flight::route('POST /products', ['ProductController', 'save'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));
 Flight::route('POST /products/delete', ['ProductController', 'delete'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));
-Flight::route('GET /orders.html', ['OrderController', 'index'])
+Flight::route('GET /order-list.html', ['OrderController', 'index'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));
 Flight::route('GET /order-details.html', ['OrderController', 'details'])
     ->addMiddleware(Authorization::minimumRole('gestionnaire'));

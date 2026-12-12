@@ -408,8 +408,7 @@ class OrderController {
       Flight::redirect('/order-form.html?success=' . $success, 303);
       return;
     }
-
-    Flight::redirect('/orders.html?success=' . $success, 303);
+    Flight::redirect('/order-list.html?success=' . $success, 303);
   }
 
   public static function delete() {
@@ -489,7 +488,7 @@ class OrderController {
       throw $exception;
     }
 
-    Flight::redirect('/orders.html?success=deleted', 303);
+    Flight::redirect('/order-list.html?success=deleted', 303);
   }
 
   private static function renderList(array $errors = []) {
@@ -547,20 +546,40 @@ class OrderController {
       $where[] = 'DATE(o.order_date) <= :date_to';
       $parameters[':date_to'] = $filters['date_to'];
     }
+    $perPage = 5;
+    $pageButton = $_GET['page'] ?? 1;
+    $page = filter_var($pageButton ?? '1', FILTER_VALIDATE_INT);
+    
     $statement = $pdo->prepare(
       'SELECT o.id, o.order_date, o.total_amount, o.status,
               c.first_name, c.last_name, COUNT(ol.id) AS line_count
        FROM orders o
        JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
        LEFT JOIN order_lines ol ON ol.order_id = o.id' . self::activeOrderLineClause('ol') . '
-       WHERE ' . implode(' AND ', $where) . '
+       WHERE ' . implode(' AND ', $where) . ' 
        GROUP BY o.id, o.order_date, o.total_amount, o.status, c.first_name, c.last_name
-       ORDER BY ' . $sort['order_by']
+       ORDER BY ' . $sort['order_by'] . '
+       LIMIT ' . $perPage . ' OFFSET ' . ($perPage * ($page - 1))
     );
+    // limit c'est le nombre d'element a prendre dans une liste 
+    // offset c'est le nombre d'element a sauter dans une liste : si on est a on saute rien 
+
+    // Pour la logique du pagination :
+    // on passe d'abord $page avec une valeur de 1 a la vue 
+    // ensuite on recupere dans le lien puis on calcul $page -1 quand on clique le bouton 
+    // apres avoir cliquer ?page vaut 0 parce que 1-1 = 0
+    // mais vu que max (1, $page - 1) on ne peut pas avoir une valeur de page < 1
+    // puis ?page est recupere dans le controller car est != de null
+    // ensuite on recalcule $page avec filter_var pour etre sur que c'est un entier
+    // ensuite on calcul le offset avec $perPage * ($page - 1) pour savoir combien d'element on doit sauter
+    
+    
+    
     $statement->execute($parameters);
     $orders = $statement->fetchAll();
 
     Flight::render('auth/order-list', [
+      'page' => $page,
       'orders' => $orders,
       'errors' => $errors,
       'csrfToken' => $_SESSION['orders_csrf_token'],
