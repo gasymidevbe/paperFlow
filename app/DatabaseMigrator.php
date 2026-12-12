@@ -1,5 +1,92 @@
 <?php
 class DatabaseMigrator {
+  public static function migrateOrderStatuses(PDO $pdo) {
+    if (DB_DRIVER !== 'sqlite') {
+      return;
+    }
+
+    $pdo->exec(
+      'CREATE TABLE IF NOT EXISTS order_statuses (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         name TEXT NOT NULL UNIQUE,
+         label TEXT NOT NULL,
+         description TEXT
+       )'
+    );
+
+    $statuses = [
+      ['draft', 'Brouillon'],
+      ['pending', 'En attente'],
+      ['validated', 'Validée'],
+      ['delivered', 'Livrée'],
+      ['cancelled', 'Annulée'],
+    ];
+    $insertStatus = $pdo->prepare(
+      'INSERT OR IGNORE INTO order_statuses (name, label) VALUES (:name, :label)'
+    );
+    foreach ($statuses as [$name, $label]) {
+      $insertStatus->execute([':name' => $name, ':label' => $label]);
+    }
+
+    $columns = [];
+    foreach ($pdo->query('PRAGMA table_info(orders)') as $column) {
+      $columns[$column['name']] = true;
+    }
+    if (!isset($columns['status_id'])) {
+      $pdo->exec('ALTER TABLE orders ADD COLUMN status_id INTEGER REFERENCES order_statuses(id)');
+    }
+
+    $pendingStatusId = $pdo->query(
+      "SELECT id FROM order_statuses WHERE name = 'pending'"
+    )->fetchColumn();
+    $updateStatus = $pdo->prepare('UPDATE orders SET status_id = :status_id WHERE id = :id AND status_id IS NULL');
+
+    if (isset($columns['status'])) {
+      $orders = $pdo->query('SELECT id, status FROM orders WHERE status_id IS NULL')->fetchAll();
+      $statusNames = [
+        'draft' => 'draft',
+        'brouillon' => 'draft',
+        'pending' => 'pending',
+        'en attente' => 'pending',
+        'validated' => 'validated',
+        'validée' => 'validated',
+        'validee' => 'validated',
+        'validé' => 'validated',
+        'valide' => 'validated',
+        'delivered' => 'delivered',
+        'livrée' => 'delivered',
+        'livree' => 'delivered',
+        'livré' => 'delivered',
+        'livre' => 'delivered',
+        'cancelled' => 'cancelled',
+        'canceled' => 'cancelled',
+        'annulée' => 'cancelled',
+        'annulee' => 'cancelled',
+        'annulé' => 'cancelled',
+        'annule' => 'cancelled',
+      ];
+      $findStatus = $pdo->prepare('SELECT id FROM order_statuses WHERE name = :name');
+
+      foreach ($orders as $order) {
+        $legacyStatus = strtolower(trim((string)$order['status']));
+        if (!isset($statusNames[$legacyStatus])) {
+          throw new RuntimeException('Statut de commande inconnu pendant la migration: ' . $legacyStatus);
+        }
+        $findStatus->execute([':name' => $statusNames[$legacyStatus]]);
+        $statusId = $findStatus->fetchColumn();
+        if ($statusId === false) {
+          throw new RuntimeException('Le statut de commande "' . $statusNames[$legacyStatus] . '" est absent.');
+        }
+        $updateStatus->execute([':status_id' => (int)$statusId, ':id' => (int)$order['id']]);
+      }
+    }
+
+    $updateMissingStatuses = $pdo->prepare(
+      'UPDATE orders SET status_id = :status_id WHERE status_id IS NULL'
+    );
+    $updateMissingStatuses->execute([':status_id' => (int)$pendingStatusId]);
+  }
+
   public static function migrateRoleIds(PDO $pdo) {
     if (DB_DRIVER !== 'sqlite') {
       return;

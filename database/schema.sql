@@ -3,6 +3,7 @@ PRAGMA foreign_keys = ON;
 -- On supprime dans l'ordre inverse des dépendances.
 DROP TABLE IF EXISTS order_lines;
 DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS order_statuses;
 DROP TABLE IF EXISTS products;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS customers;
@@ -68,19 +69,27 @@ CREATE TABLE products (
     ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
+CREATE TABLE order_statuses (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL UNIQUE,
+  label       TEXT NOT NULL,
+  description TEXT
+);
+
 CREATE TABLE orders (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_id   INTEGER NOT NULL,
   user_id       INTEGER NOT NULL,
   order_date    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   total_amount  REAL NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
-  status        TEXT NOT NULL,
-  created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  status_id     INTEGER NOT NULL,
   updated_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   deleted_at    TEXT DEFAULT NULL,
   FOREIGN KEY (customer_id) REFERENCES customers(id)
     ON UPDATE CASCADE ON DELETE RESTRICT,
   FOREIGN KEY (user_id) REFERENCES users(id)
+    ON UPDATE CASCADE ON DELETE RESTRICT,
+  FOREIGN KEY (status_id) REFERENCES order_statuses(id)
     ON UPDATE CASCADE ON DELETE RESTRICT
 );
 

@@ -12,7 +12,7 @@ class OrderController {
   }
 
   public static function getPendingOrders() {
-    return self::fetchOrders(null, 'en attente');
+    return self::fetchOrders(null, 'pending');
   }
 
   private static function fetchOrders($date = null, $status = null) {
@@ -23,18 +23,19 @@ class OrderController {
       $parameters[':today'] = $date;
     }
     if ($status !== null) {
-      $where[] = 'o.status = :status';
+      $where[] = 'os.name = :status';
       $parameters[':status'] = $status;
     }
 
     $statement = Flight::db()->prepare(
-      'SELECT o.id, o.order_date, o.total_amount, o.status,
+      'SELECT o.id, o.order_date, o.total_amount, os.label AS status,
               c.first_name, c.last_name, COUNT(ol.id) AS line_count
        FROM orders o
+       JOIN order_statuses os ON os.id = o.status_id
        JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
        LEFT JOIN order_lines ol ON ol.order_id = o.id' . self::activeOrderLineClause('ol') . '
        WHERE ' . implode(' AND ', $where) . '
-       GROUP BY o.id, o.order_date, o.total_amount, o.status, c.first_name, c.last_name
+       GROUP BY o.id, o.order_date, o.total_amount, os.label, c.first_name, c.last_name
        ORDER BY o.order_date DESC, o.id DESC'
     );
     $statement->execute($parameters);
@@ -65,10 +66,11 @@ class OrderController {
 
     $pdo = Flight::db();
     $statement = $pdo->prepare(
-      'SELECT o.id, o.order_date, o.total_amount, o.status,
+      'SELECT o.id, o.order_date, o.total_amount, os.label AS status,
               c.first_name, c.last_name, c.phone, c.email, c.address,
               u.name AS employee_name
        FROM orders o
+       JOIN order_statuses os ON os.id = o.status_id
        JOIN customers c ON c.id = o.customer_id
        JOIN users u ON u.id = o.user_id
        WHERE o.id = :id' . self::activeOrderClause('o')
@@ -124,6 +126,24 @@ class OrderController {
       } else {
         $orderId = (int)$validatedOrderId;
       }
+    }
+
+    $rawStatusId = $data['status_id'] ?? '';
+    $statusId = null;
+    if ($orderId !== null) {
+      if (!is_string($rawStatusId)) {
+        $rawStatusId = '';
+        $errors['status_id'] = 'Sélectionnez un statut valide.';
+      }
+      $rawStatusId = trim($rawStatusId);
+      $validatedStatusId = filter_var($rawStatusId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+      if ($validatedStatusId === false) {
+        $errors['status_id'] = 'Sélectionnez un statut valide.';
+      } else {
+        $statusId = (int)$validatedStatusId;
+      }
+    } else {
+      $rawStatusId = '';
     }
 
     $customerId = $data['customer_id'] ?? '';
@@ -183,24 +203,48 @@ class OrderController {
       $quantities[$index] = (int)$quantity;
     }
 
+    $formValues = [
+      'id' => $rawOrderId,
+      'customer_id' => $customerId,
+      'items' => $items,
+      'status_id' => $rawStatusId,
+    ];
     if ($errors !== []) {
       Flight::response()->status(422);
-      self::renderForm($errors, ['id' => $rawOrderId, 'customer_id' => $customerId, 'items' => $items]);
+      self::renderForm($errors, $formValues);
       return;
     }
 
     $productIds = array_values(array_unique($productIds));
     $pdo = Flight::db();
+    if ($orderId === null) {
+      $pendingStatusId = self::getOrderStatusId($pdo, 'pending');
+      $selectedStatusName = 'pending';
+    } else {
+      $validStatus = $pdo->prepare('SELECT name FROM order_statuses WHERE id = :id');
+      $validStatus->execute([':id' => $statusId]);
+      $selectedStatusName = $validStatus->fetchColumn();
+      if ($selectedStatusName === false) {
+        Flight::response()->status(422);
+        self::renderForm(['status_id' => 'Sélectionnez un statut valide.'], $formValues);
+        return;
+      }
+    }
     $pdo->beginTransaction();
 
     try {
       $oldQuantities = [];
+      $oldReservedQuantities = [];
       if ($orderId !== null) {
         $existingOrder = $pdo->prepare(
-          'SELECT id FROM orders WHERE id = :id' . self::activeOrderClause()
+          'SELECT o.id, os.name AS status_name
+           FROM orders o
+           JOIN order_statuses os ON os.id = o.status_id
+           WHERE o.id = :id' . self::activeOrderClause('o')
         );
         $existingOrder->execute([':id' => $orderId]);
-        if (!$existingOrder->fetchColumn()) {
+        $existingOrderData = $existingOrder->fetch();
+        if (!$existingOrderData) {
           $pdo->rollBack();
           ErrorController::showNotFound('Cette commande n’existe plus.');
           return;
@@ -216,6 +260,9 @@ class OrderController {
         foreach ($existingLines->fetchAll() as $line) {
           $oldQuantities[(int)$line['product_id']] = (int)$line['quantity'];
         }
+        if ($existingOrderData['status_name'] !== 'cancelled') {
+          $oldReservedQuantities = $oldQuantities;
+        }
         $productIds = array_values(array_unique(array_merge($productIds, array_keys($oldQuantities))));
       }
 
@@ -226,10 +273,7 @@ class OrderController {
       if (!$customer->fetchColumn()) {
         $pdo->rollBack();
         Flight::response()->status(422);
-        self::renderForm(
-          ['customer_id' => 'Le client sélectionné n’existe plus.'],
-          ['id' => $rawOrderId, 'customer_id' => $customerId, 'items' => $items]
-        );
+        self::renderForm(['customer_id' => 'Le client sélectionné n’existe plus.'], $formValues);
         return;
       }
 
@@ -263,7 +307,7 @@ class OrderController {
       }
 
       foreach ($requestedByProduct as $productId => $quantity) {
-        $availableStock = (int)$products[$productId]['stock_quantity'] + ($oldQuantities[$productId] ?? 0);
+        $availableStock = (int)$products[$productId]['stock_quantity'] + ($oldReservedQuantities[$productId] ?? 0);
         if ($quantity > $availableStock) {
           foreach ($items as $index => $item) {
             if ((int)$item['product_id'] === $productId) {
@@ -290,7 +334,7 @@ class OrderController {
       if ($errors !== []) {
         $pdo->rollBack();
         Flight::response()->status(422);
-        self::renderForm($errors, ['id' => $rawOrderId, 'customer_id' => $customerId, 'items' => $items]);
+        self::renderForm($errors, $formValues);
         return;
       }
 
@@ -308,9 +352,9 @@ class OrderController {
          WHERE id = :id
            AND stock_quantity <= 4294967295 - :maximum_delta'
       );
-      $newQuantities = $requestedByProduct;
-      foreach (array_unique(array_merge(array_keys($oldQuantities), array_keys($newQuantities))) as $productId) {
-        $difference = ($newQuantities[$productId] ?? 0) - ($oldQuantities[$productId] ?? 0);
+      $newQuantities = $selectedStatusName === 'cancelled' ? [] : $requestedByProduct;
+      foreach (array_unique(array_merge(array_keys($oldReservedQuantities), array_keys($newQuantities))) as $productId) {
+        $difference = ($newQuantities[$productId] ?? 0) - ($oldReservedQuantities[$productId] ?? 0);
         if ($difference === 0) {
           continue;
         }
@@ -336,7 +380,7 @@ class OrderController {
           Flight::response()->status(409);
           self::renderForm(
             ['_global' => 'Le stock a changé pendant l’enregistrement. Vérifiez les quantités et réessayez.'],
-            ['id' => $rawOrderId, 'customer_id' => $customerId, 'items' => $items]
+            $formValues
           );
           return;
         }
@@ -344,14 +388,14 @@ class OrderController {
 
       if ($orderId === null) {
         $order = $pdo->prepare(
-          'INSERT INTO orders (customer_id, user_id, total_amount, status)
-           VALUES (:customer_id, :user_id, :total_amount, :status)'
+          'INSERT INTO orders (customer_id, user_id, total_amount, status_id)
+           VALUES (:customer_id, :user_id, :total_amount, :status_id)'
         );
         $order->execute([
           ':customer_id' => (int)$validatedCustomerId,
           ':user_id' => (int)$_SESSION['user_id'],
           ':total_amount' => self::fromCents($totalCents),
-          ':status' => 'validée',
+          ':status_id' => $pendingStatusId,
         ]);
         $orderId = (int)$pdo->lastInsertId();
         $success = 'created';
@@ -360,12 +404,14 @@ class OrderController {
           'UPDATE orders
            SET customer_id = :customer_id,
                total_amount = :total_amount,
+               status_id = :status_id,
                updated_at = CURRENT_TIMESTAMP
            WHERE id = :id' . self::activeOrderClause()
         );
         $order->execute([
           ':customer_id' => (int)$validatedCustomerId,
           ':total_amount' => self::fromCents($totalCents),
+          ':status_id' => $statusId,
           ':id' => $orderId,
         ]);
         $deleteLines = $pdo->prepare('DELETE FROM order_lines WHERE order_id = :order_id');
@@ -423,40 +469,48 @@ class OrderController {
     $pdo = Flight::db();
     $pdo->beginTransaction();
     try {
-      $order = $pdo->prepare('SELECT id FROM orders WHERE id = :id' . self::activeOrderClause());
+      $order = $pdo->prepare(
+        'SELECT o.id, os.name AS status_name
+         FROM orders o
+         JOIN order_statuses os ON os.id = o.status_id
+         WHERE o.id = :id' . self::activeOrderClause('o')
+      );
       $order->execute([':id' => $orderId]);
-      if (!$order->fetchColumn()) {
+      $orderData = $order->fetch();
+      if (!$orderData) {
         $pdo->rollBack();
         ErrorController::showNotFound('Cette commande n’existe plus.');
         return;
       }
 
-      $lines = $pdo->prepare(
-        'SELECT product_id, SUM(quantity) AS quantity
-         FROM order_lines
-         WHERE order_id = :order_id' . self::activeOrderLineClause() . '
-         GROUP BY product_id'
-      );
-      $lines->execute([':order_id' => $orderId]);
-      $restoreStock = $pdo->prepare(
-        'UPDATE products
-         SET stock_quantity = stock_quantity + :quantity_to_add,
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = :id
-           AND stock_quantity <= 4294967295 - :maximum_delta'
-      );
-      foreach ($lines->fetchAll() as $line) {
-        $quantity = (int)$line['quantity'];
-        $restoreStock->execute([
-          ':quantity_to_add' => $quantity,
-          ':maximum_delta' => $quantity,
-          ':id' => (int)$line['product_id'],
-        ]);
-        if ($restoreStock->rowCount() !== 1) {
-          $pdo->rollBack();
-          Flight::response()->status(409);
-          self::renderList(['_global' => 'Le stock de cette commande ne peut pas être restauré.']);
-          return;
+      if ($orderData['status_name'] !== 'cancelled') {
+        $lines = $pdo->prepare(
+          'SELECT product_id, SUM(quantity) AS quantity
+           FROM order_lines
+           WHERE order_id = :order_id' . self::activeOrderLineClause() . '
+           GROUP BY product_id'
+        );
+        $lines->execute([':order_id' => $orderId]);
+        $restoreStock = $pdo->prepare(
+          'UPDATE products
+           SET stock_quantity = stock_quantity + :quantity_to_add,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = :id
+             AND stock_quantity <= 4294967295 - :maximum_delta'
+        );
+        foreach ($lines->fetchAll() as $line) {
+          $quantity = (int)$line['quantity'];
+          $restoreStock->execute([
+            ':quantity_to_add' => $quantity,
+            ':maximum_delta' => $quantity,
+            ':id' => (int)$line['product_id'],
+          ]);
+          if ($restoreStock->rowCount() !== 1) {
+            $pdo->rollBack();
+            Flight::response()->status(409);
+            self::renderList(['_global' => 'Le stock de cette commande ne peut pas être restauré.']);
+            return;
+          }
         }
       }
 
@@ -489,15 +543,15 @@ class OrderController {
 
     $pdo = Flight::db();
     $statuses = $pdo->query(
-      'SELECT DISTINCT status FROM orders WHERE 1 = 1' . self::activeOrderClause() . ' ORDER BY status'
-    )->fetchAll(PDO::FETCH_COLUMN);
+      'SELECT id, name, label FROM order_statuses ORDER BY id'
+    )->fetchAll();
     $filters = [
       'status' => is_string($_GET['status'] ?? null) ? trim($_GET['status']) : '',
       'date_from' => is_string($_GET['date_from'] ?? null) ? trim($_GET['date_from']) : '',
       'date_to' => is_string($_GET['date_to'] ?? null) ? trim($_GET['date_to']) : '',
     ];
 
-    if ($filters['status'] !== '' && !in_array($filters['status'], $statuses, true)) {
+    if ($filters['status'] !== '' && !in_array($filters['status'], array_column($statuses, 'name'), true)) {
       $filters['status'] = '';
       $errors['_global'] = 'Le statut sélectionné est invalide.';
       http_response_code(422);
@@ -523,12 +577,12 @@ class OrderController {
       'date' => 'o.order_date',
       'lines' => 'COUNT(ol.id)',
       'total' => 'o.total_amount',
-      'status' => 'o.status',
+      'status' => 'os.label',
     ], 'date', 'desc', 'o.id');
     $where = ['1 = 1' . self::activeOrderClause('o')];
     $parameters = [];
     if ($filters['status'] !== '') {
-      $where[] = 'o.status = :status';
+      $where[] = 'os.name = :status';
       $parameters[':status'] = $filters['status'];
     }
     if ($filters['date_from'] !== '') {
@@ -547,6 +601,7 @@ class OrderController {
     $totalStatement = $pdo->prepare(
       'SELECT COUNT(DISTINCT o.id)
        FROM orders o
+       JOIN order_statuses os ON os.id = o.status_id
        JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
        WHERE ' . implode(' AND ', $where)
     );
@@ -556,13 +611,14 @@ class OrderController {
     $page = min($page, $totalPages);
 
     $statement = $pdo->prepare(
-      'SELECT o.id, o.order_date, o.total_amount, o.status,
+      'SELECT o.id, o.order_date, o.total_amount, os.label AS status,
               c.first_name, c.last_name, COUNT(ol.id) AS line_count
        FROM orders o
+       JOIN order_statuses os ON os.id = o.status_id
        JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
        LEFT JOIN order_lines ol ON ol.order_id = o.id' . self::activeOrderLineClause('ol') . '
        WHERE ' . implode(' AND ', $where) . '
-       GROUP BY o.id, o.order_date, o.total_amount, o.status, c.first_name, c.last_name
+       GROUP BY o.id, o.order_date, o.total_amount, os.label, c.first_name, c.last_name
        ORDER BY ' . $sort['order_by'] . '
        LIMIT ' . $perPage . ' OFFSET ' . ($perPage * ($page - 1))
     );
@@ -586,6 +642,10 @@ class OrderController {
   private static function renderForm(array $errors = [], array $values = []) {
     self::ensureCsrfToken();
     $pdo = Flight::db();
+    $statuses = $pdo->query('SELECT id, name, label FROM order_statuses ORDER BY id')->fetchAll();
+    if (!isset($values['status_id']) && empty($values['id']) && !isset($_GET['edit'])) {
+      $values['status_id'] = (string)self::getOrderStatusId($pdo, 'pending');
+    }
 
     if ($values === [] && isset($_GET['edit'])) {
       $orderId = filter_var($_GET['edit'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -594,7 +654,7 @@ class OrderController {
         $errors['_global'] = 'Identifiant de commande invalide.';
       } else {
         $order = $pdo->prepare(
-          'SELECT id, customer_id FROM orders WHERE id = :id' . self::activeOrderClause()
+          'SELECT id, customer_id, status_id FROM orders WHERE id = :id' . self::activeOrderClause()
         );
         $order->execute([':id' => $orderId]);
         $orderData = $order->fetch();
@@ -612,6 +672,7 @@ class OrderController {
           $values = [
             'id' => (string)$orderId,
             'customer_id' => (string)$orderData['customer_id'],
+            'status_id' => (string)$orderData['status_id'],
             'items' => array_map(function ($line) {
               return [
                 'product_id' => (string)$line['product_id'],
@@ -663,6 +724,7 @@ class OrderController {
     Flight::render('auth/orders/order-form', [
       'customers' => $customers,
       'products' => $products,
+      'statuses' => $statuses,
       'errors' => $errors,
       'values' => $values,
       'csrfToken' => $_SESSION['orders_csrf_token'],
@@ -684,6 +746,17 @@ class OrderController {
     return is_string($token)
       && isset($_SESSION['orders_csrf_token'])
       && hash_equals($_SESSION['orders_csrf_token'], $token);
+  }
+
+  private static function getOrderStatusId(PDO $pdo, $name) {
+    $statement = $pdo->prepare('SELECT id FROM order_statuses WHERE name = :name');
+    $statement->execute([':name' => $name]);
+    $statusId = $statement->fetchColumn();
+    if ($statusId === false) {
+      throw new RuntimeException('Le statut de commande "' . $name . '" est absent de la table order_statuses.');
+    }
+
+    return (int)$statusId;
   }
 
   private static function toCents($amount) {

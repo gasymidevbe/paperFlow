@@ -40,13 +40,21 @@ VALUES
 (2, 2, 'Cahier 200 pages', 'Cahier grand format', 'PAP-001', 4000.00, 39),
 (3, 3, 'Classeur A4', 'Classeur à anneaux', 'CLA-001', 7000.00, 20);
 
--- 6. Une commande par client.
-INSERT INTO orders (id, customer_id, user_id, order_date, total_amount, status) VALUES
-(1, 1, 1, '2026-01-15 10:00:00',  6000.00, 'validée'),
-(2, 2, 2, '2026-01-20 14:30:00',  4000.00, 'validée'),
-(3, 3, 3, '2026-02-03 09:15:00',  8000.00, 'en attente'),
-(4, 4, 1, '2026-02-10 16:45:00', 15000.00, 'validée'),
-(5, 5, 2, '2026-02-18 11:00:00',  3000.00, 'brouillon');
+-- 6. Les statuts des commandes.
+INSERT INTO order_statuses (id, name, label) VALUES
+(1, 'draft', 'Brouillon'),
+(2, 'pending', 'En attente'),
+(3, 'validated', 'Validée'),
+(4, 'delivered', 'Livrée'),
+(5, 'cancelled', 'Annulée');
+
+-- 7. Une commande par client.
+INSERT INTO orders (id, customer_id, user_id, order_date, total_amount, status_id) VALUES
+(1, 1, 1, '2026-01-15 10:00:00',  6000.00, 3),
+(2, 2, 2, '2026-01-20 14:30:00',  4000.00, 3),
+(3, 3, 3, '2026-02-03 09:15:00',  8000.00, 2),
+(4, 4, 1, '2026-02-10 16:45:00', 15000.00, 3),
+(5, 5, 2, '2026-02-18 11:00:00',  3000.00, 1);
 
 -- 7. Les lignes de commande.
 INSERT INTO order_lines (id, order_id, product_id, quantity, unit_price, subtotal) VALUES
