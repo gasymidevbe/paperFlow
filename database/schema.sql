@@ -7,6 +7,8 @@ DROP TABLE IF EXISTS order_statuses;
 DROP TABLE IF EXISTS products;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS customers;
+DROP TABLE IF EXISTS password_reset_requests;
+DROP TABLE IF EXISTS password_reset_tokens;
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS roles;
 
@@ -32,6 +34,25 @@ CREATE TABLE users (
   FOREIGN KEY (role_id) REFERENCES roles(id)
     ON UPDATE CASCADE ON DELETE RESTRICT
 );
+
+CREATE TABLE password_reset_tokens (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  used_at    TEXT DEFAULT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_password_reset_tokens_user ON password_reset_tokens(user_id);
+
+CREATE TABLE password_reset_requests (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  email_hash   TEXT NOT NULL,
+  requested_at TEXT NOT NULL
+);
+CREATE INDEX idx_password_reset_requests_email_time
+  ON password_reset_requests(email_hash, requested_at);
 
 CREATE TABLE customers (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,

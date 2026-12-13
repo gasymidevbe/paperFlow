@@ -38,6 +38,7 @@ Flight::register('db', 'PDO', array($pdoDsn, $pdoUser, $pdoPassword, $pdoOptions
 });
 
 require_once __DIR__ . '/DatabaseMigrator.php';
+DatabaseMigrator::migratePasswordReset(Flight::db());
 DatabaseMigrator::migrateRoleIds(Flight::db());
 DatabaseMigrator::migrateOrderStatuses(Flight::db());
 

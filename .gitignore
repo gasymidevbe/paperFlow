@@ -1,3 +1,4 @@
 /node_modules/
 /database/paperflow.sqlite
 /database/paperflow.sqlite-*
+/storage/logs/password-reset.log

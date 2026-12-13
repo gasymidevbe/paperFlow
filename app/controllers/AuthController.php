@@ -37,7 +37,7 @@ class AuthController {
       return;
     }
 
-    self::renderLogin();
+    self::renderLogin('', !empty($_GET['password_reset']));
   }
 
   public static function postLogin() {
@@ -68,6 +68,92 @@ class AuthController {
     unset($_SESSION['csrf_token']);
 
     Flight::redirect(self::homePathForRole($user['role']), 303);
+  }
+
+  public static function showForgotPassword() {
+    self::ensurePasswordResetCsrfToken();
+    Flight::render('auth/forgot-password', [
+      'csrfToken' => $_SESSION['password_reset_csrf_token'],
+      'sent' => !empty($_GET['sent']),
+      'error' => '',
+    ]);
+  }
+
+  public static function postForgotPassword() {
+    $data = Flight::request()->data->getData();
+    if (!self::hasPasswordResetCsrfToken($data['csrf_token'] ?? null)) {
+      http_response_code(400);
+      self::renderForgotPassword('Le formulaire a expiré. Rechargez la page et réessayez.');
+      return;
+    }
+
+    try {
+      $service = new PasswordResetService(Flight::db());
+      $service->requestReset(
+        is_string($data['email'] ?? null) ? $data['email'] : '',
+        APP_BASE_URL,
+        PASSWORD_RESET_LOG_PATH
+      );
+    } catch (Throwable $exception) {
+      error_log('Password reset request failed: ' . $exception->getMessage());
+    }
+
+    Flight::redirect('/forgot-password?sent=1', 303);
+  }
+
+  public static function showResetPassword() {
+    header('Cache-Control: no-store');
+    header('Referrer-Policy: no-referrer');
+
+    $token = is_string($_GET['token'] ?? null) ? $_GET['token'] : '';
+    $service = new PasswordResetService(Flight::db());
+    self::renderResetPassword($token, [], '', !$service->isTokenValid($token));
+  }
+
+  public static function postResetPassword() {
+    $data = Flight::request()->data->getData();
+    $token = is_string($data['token'] ?? null) ? $data['token'] : '';
+    if (!self::hasPasswordResetCsrfToken($data['csrf_token'] ?? null)) {
+      http_response_code(400);
+      $service = new PasswordResetService(Flight::db());
+      self::renderResetPassword(
+        $token,
+        [],
+        'Le formulaire a expiré. Vérifiez le lien et réessayez.',
+        !$service->isTokenValid($token)
+      );
+      return;
+    }
+
+    $password = is_string($data['password'] ?? null) ? $data['password'] : '';
+    $passwordConfirm = is_string($data['password_confirm'] ?? null) ? $data['password_confirm'] : '';
+    $errors = [];
+    if (strlen($password) < 8) {
+      $errors['password'] = 'Le mot de passe doit contenir au moins 8 caractères.';
+    }
+    if ($password !== $passwordConfirm) {
+      $errors['password_confirm'] = 'Les mots de passe ne correspondent pas.';
+    }
+
+    $service = new PasswordResetService(Flight::db());
+    if (!$service->isTokenValid($token)) {
+      http_response_code(400);
+      self::renderResetPassword($token, [], 'Ce lien est invalide ou a expiré.', true);
+      return;
+    }
+    if ($errors !== []) {
+      http_response_code(422);
+      self::renderResetPassword($token, $errors);
+      return;
+    }
+
+    if (!$service->resetPassword($token, password_hash($password, PASSWORD_DEFAULT))) {
+      http_response_code(400);
+      self::renderResetPassword($token, [], 'Ce lien est invalide ou a déjà été utilisé.', true);
+      return;
+    }
+
+    Flight::redirect('/login?password_reset=1', 303);
   }
 
   public static function postLogout() {
@@ -173,7 +259,7 @@ class AuthController {
     return '/order-form.html';
   }
 
-  private static function renderLogin($error = '') {
+  private static function renderLogin($error = '', $success = false) {
     if (!isset($_SESSION['csrf_token'])) {
       $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
@@ -181,7 +267,40 @@ class AuthController {
     Flight::render('auth/login', [
       'csrfToken' => $_SESSION['csrf_token'],
       'error' => $error,
+      'success' => $success,
     ]);
+  }
+
+  private static function renderForgotPassword($error = '', $sent = false) {
+    self::ensurePasswordResetCsrfToken();
+    Flight::render('auth/forgot-password', [
+      'csrfToken' => $_SESSION['password_reset_csrf_token'],
+      'sent' => $sent,
+      'error' => $error,
+    ]);
+  }
+
+  private static function renderResetPassword($token, array $errors = [], $message = '', $invalid = false) {
+    self::ensurePasswordResetCsrfToken();
+    Flight::render('auth/reset-password', [
+      'csrfToken' => $_SESSION['password_reset_csrf_token'],
+      'token' => $token,
+      'errors' => $errors,
+      'message' => $message,
+      'invalid' => $invalid,
+    ]);
+  }
+
+  private static function ensurePasswordResetCsrfToken() {
+    if (!isset($_SESSION['password_reset_csrf_token'])) {
+      $_SESSION['password_reset_csrf_token'] = bin2hex(random_bytes(32));
+    }
+  }
+
+  private static function hasPasswordResetCsrfToken($token) {
+    return is_string($token)
+      && isset($_SESSION['password_reset_csrf_token'])
+      && hash_equals($_SESSION['password_reset_csrf_token'], $token);
   }
 
   private static function renderRegister($error = '', $name = '', $email = '', $success = false) {

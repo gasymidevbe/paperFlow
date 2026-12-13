@@ -1,5 +1,58 @@
 <?php
 class DatabaseMigrator {
+  public static function migratePasswordReset(PDO $pdo) {
+    if (DB_DRIVER === 'mysql') {
+      $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS password_reset_tokens (
+           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+           user_id BIGINT UNSIGNED NOT NULL,
+           token_hash CHAR(64) NOT NULL UNIQUE,
+           expires_at DATETIME NOT NULL,
+           used_at DATETIME NULL,
+           created_at DATETIME NOT NULL,
+           INDEX idx_password_reset_tokens_user (user_id),
+           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+         )'
+      );
+      $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS password_reset_requests (
+           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+           email_hash CHAR(64) NOT NULL,
+           requested_at DATETIME NOT NULL,
+           INDEX idx_password_reset_requests_email_time (email_hash, requested_at)
+         )'
+      );
+      return;
+    }
+
+    $pdo->exec(
+      'CREATE TABLE IF NOT EXISTS password_reset_tokens (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         user_id INTEGER NOT NULL,
+         token_hash TEXT NOT NULL UNIQUE,
+         expires_at TEXT NOT NULL,
+         used_at TEXT DEFAULT NULL,
+         created_at TEXT NOT NULL,
+         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+       )'
+    );
+    $pdo->exec(
+      'CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user
+       ON password_reset_tokens(user_id)'
+    );
+    $pdo->exec(
+      'CREATE TABLE IF NOT EXISTS password_reset_requests (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         email_hash TEXT NOT NULL,
+         requested_at TEXT NOT NULL
+       )'
+    );
+    $pdo->exec(
+      'CREATE INDEX IF NOT EXISTS idx_password_reset_requests_email_time
+       ON password_reset_requests(email_hash, requested_at)'
+    );
+  }
+
   public static function migrateOrderStatuses(PDO $pdo) {
     if (DB_DRIVER !== 'sqlite') {
       return;

@@ -7,6 +7,7 @@ require_once __DIR__ . '/controllers/ProductController.php';
 require_once __DIR__ . '/controllers/OrderController.php';
 require_once __DIR__ . '/middleware/Authorization.php';
 require_once __DIR__ . '/services/Validator.php';
+require_once __DIR__ . '/services/PasswordResetService.php';
 require_once __DIR__ . '/services/TableSort.php';
 require_once __DIR__ . '/services/UserService.php';
 require_once __DIR__ . '/repositories/UserRepository.php';
@@ -39,6 +40,10 @@ Flight::map('halt', function ($code = 200, $message = '', $actuallyExit = true) 
 
 Flight::route('GET /login', ['AuthController', 'showLogin']);
 Flight::route('POST /login', ['AuthController', 'postLogin']);
+Flight::route('GET /forgot-password', ['AuthController', 'showForgotPassword']);
+Flight::route('POST /forgot-password', ['AuthController', 'postForgotPassword']);
+Flight::route('GET /reset-password', ['AuthController', 'showResetPassword']);
+Flight::route('POST /reset-password', ['AuthController', 'postResetPassword']);
 Flight::route('POST /logout', ['AuthController', 'postLogout'])
     ->addMiddleware(Authorization::authenticated());
 
@@ -89,7 +94,7 @@ Flight::route('POST /orders/delete', ['OrderController', 'delete'])
 
 foreach (glob(__DIR__ . '/views/auth/*.html') ?: [] as $template) {
     $page = basename($template, '.html');
-    if (in_array($page, ['login', 'index', 'home', 'employees', 'employee-details', 'customers', 'customer-list', 'customer-form', 'products', 'product-list', 'product-form', 'orders', 'order-list', 'order-form', 'order-details'], true)) {
+    if (in_array($page, ['login', 'index', 'home', 'forgot-password', 'reset-password', 'employees', 'employee-details', 'customers', 'customer-list', 'customer-form', 'products', 'product-list', 'product-form', 'orders', 'order-list', 'order-form', 'order-details'], true)) {
         continue;
     }
 
