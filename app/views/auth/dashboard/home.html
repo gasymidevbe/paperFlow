@@ -10,6 +10,30 @@
 <body class="bg-body-tertiary">
     <main class="container py-4 py-lg-5">
         <?php include __DIR__ . '/../breadcrumb.php'; ?>
+        <?php
+        $chartWidth = 720;
+        $chartHeight = 260;
+        $chartLeft = 42;
+        $chartRight = 20;
+        $chartTop = 20;
+        $chartBottom = 38;
+        $chartPlotWidth = $chartWidth - $chartLeft - $chartRight;
+        $chartPlotHeight = $chartHeight - $chartTop - $chartBottom;
+        $revenueValues = array_column($sales['revenueByDay'], 'revenue');
+        $chartMaxRevenue = max(1, ...$revenueValues);
+        $chartPointList = [];
+        foreach ($sales['revenueByDay'] as $index => $day):
+            $x = count($sales['revenueByDay']) > 1
+                ? $chartLeft + ($index * $chartPlotWidth / (count($sales['revenueByDay']) - 1))
+                : $chartLeft + ($chartPlotWidth / 2);
+            $y = $chartTop + $chartPlotHeight - ($day['revenue'] * $chartPlotHeight / $chartMaxRevenue);
+            $chartPointList[] = number_format($x, 1, '.', '') . ',' . number_format($y, 1, '.', '');
+        endforeach;
+        $chartLabelStep = max(1, (int)ceil(count($sales['revenueByDay']) / 6));
+        $topProductMax = $sales['topProducts'] === []
+            ? 1
+            : max(array_column($sales['topProducts'], 'quantity_sold'));
+        ?>
         <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
             <div>
                 <h1 class="h3 mb-1">Tableau de bord</h1>
@@ -23,8 +47,34 @@
             </div>
         </header>
 
-        <section class="row g-3 mb-4" aria-label="Résumé des commandes du jour">
-            <div class="col-sm-4">
+        <?php if ($periodError !== ''): ?>
+            <div class="alert alert-warning" role="alert">
+                <?= htmlspecialchars($periodError, ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
+
+        <section class="card mb-4" aria-label="Choisir la période du tableau de bord">
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-end gap-3">
+                <form method="get" action="/" class="d-flex align-items-end gap-2">
+                    <div>
+                        <label class="form-label" for="dashboard-period">Période des ventes</label>
+                        <select class="form-select" id="dashboard-period" name="period">
+                            <option value="7" <?= $periodDays === 7 ? 'selected' : '' ?>>7 derniers jours</option>
+                            <option value="30" <?= $periodDays === 30 ? 'selected' : '' ?>>30 derniers jours</option>
+                            <option value="90" <?= $periodDays === 90 ? 'selected' : '' ?>>90 derniers jours</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-outline-primary" type="submit">Appliquer</button>
+                </form>
+                <p class="text-body-secondary mb-1">
+                    Du <?= htmlspecialchars(date('d/m/Y', strtotime($sales['startDate'])), ENT_QUOTES, 'UTF-8') ?>
+                    au <?= htmlspecialchars(date('d/m/Y', strtotime($sales['endDate'])), ENT_QUOTES, 'UTF-8') ?>
+                </p>
+            </div>
+        </section>
+
+        <section class="row g-3 mb-4" aria-label="Résumé des commandes et des ventes">
+            <div class="col-sm-6 col-lg-3">
                 <article class="card h-100">
                     <div class="card-body">
                         <h2 class="h6 text-body-secondary">Commandes du jour</h2>
@@ -32,19 +82,121 @@
                     </div>
                 </article>
             </div>
-            <div class="col-sm-4">
+            <div class="col-sm-6 col-lg-3">
                 <article class="card h-100">
                     <div class="card-body">
-                        <h2 class="h6 text-body-secondary">Total des commandes</h2>
+                        <h2 class="h6 text-body-secondary">Chiffre d'affaires validé</h2>
+                        <p class="display-6 mb-0"><?= number_format((float)$sales['totalRevenue'], 2, ',', ' ') ?> Ar</p>
+                        <p class="small text-body-secondary mb-0"><?= $periodDays ?> derniers jours</p>
+                    </div>
+                </article>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <article class="card h-100">
+                    <div class="card-body">
+                        <h2 class="h6 text-body-secondary">Montant des commandes du jour</h2>
                         <p class="display-6 mb-0"><?= number_format((float)$orderTotal, 2, ',', ' ') ?> Ar</p>
                     </div>
                 </article>
             </div>
-            <div class="col-sm-4">
+            <div class="col-sm-6 col-lg-3">
                 <article class="card h-100">
                     <div class="card-body">
                         <h2 class="h6 text-body-secondary">Commandes en attente</h2>
                         <p class="display-6 mb-0"><?= count($pendingOrders) ?></p>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <section class="row g-3 mb-4" aria-label="Graphiques des ventes validées">
+            <div class="col-lg-7">
+                <article class="card h-100">
+                    <div class="card-header">
+                        <h2 class="h5 mb-0">Évolution du chiffre d'affaires</h2>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-body-secondary small">Commandes validées, par jour</p>
+                        <svg class="w-100" viewBox="0 0 <?= $chartWidth ?> <?= $chartHeight ?>"
+                             role="img" aria-labelledby="revenue-chart-title revenue-chart-description">
+                            <title id="revenue-chart-title">Chiffre d'affaires quotidien</title>
+                            <desc id="revenue-chart-description">
+                                Évolution sur les <?= $periodDays ?> derniers jours.
+                            </desc>
+                            <line x1="<?= $chartLeft ?>" y1="<?= $chartTop + $chartPlotHeight ?>"
+                                  x2="<?= $chartWidth - $chartRight ?>" y2="<?= $chartTop + $chartPlotHeight ?>"
+                                  stroke="#adb5bd" stroke-width="1" />
+                            <?php for ($gridLine = 0; $gridLine <= 4; $gridLine++): ?>
+                                <?php $gridY = $chartTop + ($chartPlotHeight * $gridLine / 4); ?>
+                                <line x1="<?= $chartLeft ?>" y1="<?= number_format($gridY, 1, '.', '') ?>"
+                                      x2="<?= $chartWidth - $chartRight ?>" y2="<?= number_format($gridY, 1, '.', '') ?>"
+                                      stroke="#dee2e6" stroke-width="1" />
+                            <?php endfor; ?>
+                            <polyline fill="none" stroke="#0d6efd" stroke-width="3"
+                                      stroke-linecap="round" stroke-linejoin="round"
+                                      points="<?= htmlspecialchars(implode(' ', $chartPointList), ENT_QUOTES, 'UTF-8') ?>" />
+                            <?php foreach ($sales['revenueByDay'] as $index => $day): ?>
+                                <?php
+                                $x = count($sales['revenueByDay']) > 1
+                                    ? $chartLeft + ($index * $chartPlotWidth / (count($sales['revenueByDay']) - 1))
+                                    : $chartLeft + ($chartPlotWidth / 2);
+                                $y = $chartTop + $chartPlotHeight - ($day['revenue'] * $chartPlotHeight / $chartMaxRevenue);
+                                ?>
+                                <circle cx="<?= number_format($x, 1, '.', '') ?>" cy="<?= number_format($y, 1, '.', '') ?>"
+                                        r="3" fill="#0d6efd">
+                                    <title><?= htmlspecialchars($day['label'] . ' : ' . number_format((float)$day['revenue'], 2, ',', ' ') . ' Ar', ENT_QUOTES, 'UTF-8') ?></title>
+                                </circle>
+                                <?php if ($index % $chartLabelStep === 0 || $index === count($sales['revenueByDay']) - 1): ?>
+                                    <text x="<?= number_format($x, 1, '.', '') ?>" y="<?= $chartHeight - 8 ?>"
+                                          text-anchor="middle" font-size="12" fill="#6c757d">
+                                        <?= htmlspecialchars($day['label'], ENT_QUOTES, 'UTF-8') ?>
+                                    </text>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        </svg>
+                        <table class="visually-hidden">
+                            <caption>Chiffre d'affaires par jour</caption>
+                            <thead><tr><th>Date</th><th>Chiffre d'affaires</th></tr></thead>
+                            <tbody>
+                                <?php foreach ($sales['revenueByDay'] as $day): ?>
+                                    <tr>
+                                        <td><?= htmlspecialchars($day['date'], ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><?= number_format((float)$day['revenue'], 2, ',', ' ') ?> Ar</td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            </div>
+
+            <div class="col-lg-5">
+                <article class="card h-100">
+                    <div class="card-header">
+                        <h2 class="h5 mb-0">Top 5 des produits vendus</h2>
+                    </div>
+                    <div class="card-body">
+                        <?php if ($sales['topProducts'] === []): ?>
+                            <p class="text-body-secondary mb-0">Aucune vente validée sur cette période.</p>
+                        <?php else: ?>
+                            <ol class="list-unstyled mb-0">
+                                <?php foreach ($sales['topProducts'] as $product): ?>
+                                    <?php $barWidth = (int)round((int)$product['quantity_sold'] * 100 / $topProductMax); ?>
+                                    <li class="mb-3">
+                                        <div class="d-flex justify-content-between gap-2 mb-1">
+                                            <span><?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            <span class="text-body-secondary text-nowrap"><?= (int)$product['quantity_sold'] ?> vendu(s)</span>
+                                        </div>
+                                        <div class="progress" role="progressbar"
+                                             aria-label="<?= htmlspecialchars($product['name'], ENT_QUOTES, 'UTF-8') ?>"
+                                             aria-valuenow="<?= (int)$product['quantity_sold'] ?>"
+                                             aria-valuemin="0" aria-valuemax="<?= (int)$topProductMax ?>">
+                                            <div class="progress-bar" style="width: <?= $barWidth ?>%"></div>
+                                        </div>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ol>
+                        <?php endif; ?>
                     </div>
                 </article>
             </div>

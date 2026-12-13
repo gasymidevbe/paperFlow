@@ -12,11 +12,26 @@ class AuthController {
       return;
     }
 
+    $periodValue = $_GET['period'] ?? '30';
+    $periodDays = is_string($periodValue) && ctype_digit($periodValue) ? (int)$periodValue : 0;
+    $validPeriods = [7, 30, 90];
+    $periodError = '';
+    if (!in_array($periodDays, $validPeriods, true)) {
+      $periodDays = 30;
+      if (isset($_GET['period'])) {
+        $periodError = 'La période sélectionnée est invalide. La période de 30 jours est affichée.';
+      }
+    }
+
     $orders = OrderController::getTodaysOrders();
     $pendingOrders = OrderController::getPendingOrders();
+    $sales = OrderController::getDashboardSales($periodDays);
     Flight::render('auth/dashboard/home', [
       'orders' => $orders,
       'pendingOrders' => $pendingOrders,
+      'sales' => $sales,
+      'periodDays' => $periodDays,
+      'periodError' => $periodError,
       'today' => date('d/m/Y'),
       'orderCount' => count($orders),
       'orderTotal' => array_sum(array_column($orders, 'total_amount')),

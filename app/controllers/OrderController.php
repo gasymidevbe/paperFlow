@@ -15,6 +15,71 @@ class OrderController {
     return self::fetchOrders(null, 'pending');
   }
 
+  public static function getDashboardSales($periodDays) {
+    $periodDays = (int)$periodDays;
+    $endDate = date('Y-m-d');
+    $startDate = date('Y-m-d', strtotime('-' . ($periodDays - 1) . ' days'));
+    $pdo = Flight::db();
+
+    $revenueQuery = $pdo->prepare(
+      'SELECT DATE(o.order_date) AS day, SUM(o.total_amount) AS revenue
+       FROM orders o
+       JOIN order_statuses os ON os.id = o.status_id
+       JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
+       WHERE os.name = :status
+         AND DATE(o.order_date) BETWEEN :start_date AND :end_date' . self::activeOrderClause('o') . '
+       GROUP BY DATE(o.order_date)
+       ORDER BY DATE(o.order_date)'
+    );
+    $revenueQuery->execute([
+      ':status' => 'validated',
+      ':start_date' => $startDate,
+      ':end_date' => $endDate,
+    ]);
+
+    $revenueByDate = [];
+    foreach ($revenueQuery->fetchAll() as $row) {
+      $revenueByDate[$row['day']] = (float)$row['revenue'];
+    }
+
+    $revenueByDay = [];
+    for ($offset = 0; $offset < $periodDays; $offset++) {
+      $date = date('Y-m-d', strtotime($startDate . ' +' . $offset . ' days'));
+      $revenueByDay[] = [
+        'date' => $date,
+        'label' => date('d/m', strtotime($date)),
+        'revenue' => $revenueByDate[$date] ?? 0,
+      ];
+    }
+
+    $topProductsQuery = $pdo->prepare(
+      'SELECT p.name, SUM(ol.quantity) AS quantity_sold
+       FROM order_lines ol
+       JOIN orders o ON o.id = ol.order_id' . self::activeOrderClause('o') . '
+       JOIN order_statuses os ON os.id = o.status_id
+       JOIN customers c ON c.id = o.customer_id' . self::activeCustomerClause('c') . '
+       JOIN products p ON p.id = ol.product_id' . self::activeProductClause('p') . '
+       WHERE os.name = :status
+         AND DATE(o.order_date) BETWEEN :start_date AND :end_date' . self::activeOrderLineClause('ol') . '
+       GROUP BY p.id, p.name
+       ORDER BY quantity_sold DESC, p.name ASC
+       LIMIT 5'
+    );
+    $topProductsQuery->execute([
+      ':status' => 'validated',
+      ':start_date' => $startDate,
+      ':end_date' => $endDate,
+    ]);
+
+    return [
+      'startDate' => $startDate,
+      'endDate' => $endDate,
+      'revenueByDay' => $revenueByDay,
+      'totalRevenue' => array_sum(array_column($revenueByDay, 'revenue')),
+      'topProducts' => $topProductsQuery->fetchAll(),
+    ];
+  }
+
   private static function fetchOrders($date = null, $status = null) {
     $where = ['1 = 1' . self::activeOrderClause('o')];
     $parameters = [];
