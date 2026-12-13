@@ -4,6 +4,12 @@ $dashboardCrumb = ['label' => 'Tableau de bord', 'url' => '/'];
 $pageCrumbs = [
     '/' => [$dashboardCrumb],
     '/dashboard.html' => [$dashboardCrumb],
+    '/profile' => [$dashboardCrumb, ['label' => 'Mon profil']],
+    '/profile/password' => [
+        $dashboardCrumb,
+        ['label' => 'Mon profil', 'url' => '/profile'],
+        ['label' => 'Changer le mot de passe'],
+    ],
     '/customers.html' => [$dashboardCrumb, ['label' => 'Clients']],
     '/customer-details.html' => [
         $dashboardCrumb,

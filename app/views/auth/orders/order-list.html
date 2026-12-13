@@ -23,6 +23,7 @@
                 <?php elseif (($_SESSION['user_role'] ?? '') === 'gestionnaire'): ?>
                 <a class="btn btn-outline-secondary" href="/products.html">Produits</a>
                 <?php endif; ?>
+                <a class="btn btn-outline-primary" href="/profile">Mon profil</a>
                 <form method="post" action="/logout">
                     <button class="btn btn-outline-secondary" type="submit">Déconnexion</button>
                 </form>

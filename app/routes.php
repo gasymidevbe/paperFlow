@@ -5,6 +5,7 @@ require_once __DIR__ . '/controllers/EmployeeController.php';
 require_once __DIR__ . '/controllers/CustomerController.php';
 require_once __DIR__ . '/controllers/ProductController.php';
 require_once __DIR__ . '/controllers/OrderController.php';
+require_once __DIR__ . '/controllers/ProfileController.php';
 require_once __DIR__ . '/middleware/Authorization.php';
 require_once __DIR__ . '/services/Validator.php';
 require_once __DIR__ . '/services/PasswordResetService.php';
@@ -55,6 +56,14 @@ Flight::route('GET /', ['AuthController', 'showDashboard'])
     ->addMiddleware(Authorization::authenticated());
 Flight::route('GET /dashboard.html', ['AuthController', 'showDashboard'])
     ->addMiddleware(Authorization::authenticated());
+Flight::route('GET /profile', ['ProfileController', 'show'])
+    ->addMiddleware(Authorization::authenticated());
+Flight::route('GET /profile/password', ['ProfileController', 'showPasswordForm'])
+    ->addMiddleware(Authorization::authenticated());
+Flight::route('POST /profile', ['ProfileController', 'updateDetails'])
+    ->addMiddleware(Authorization::authenticated());
+Flight::route('POST /profile/password', ['ProfileController', 'changePassword'])
+    ->addMiddleware(Authorization::authenticated());
 Flight::route('GET /employees.html', ['EmployeeController', 'index'])
     ->addMiddleware(Authorization::minimumRole('administrateur'));
 Flight::route('GET /employee-details.html', ['EmployeeController', 'details'])
@@ -95,7 +104,7 @@ Flight::route('POST /orders/delete', ['OrderController', 'delete'])
 
 foreach (glob(__DIR__ . '/views/auth/*.html') ?: [] as $template) {
     $page = basename($template, '.html');
-    if (in_array($page, ['login', 'index', 'home', 'forgot-password', 'reset-password', 'employees', 'employee-details', 'customers', 'customer-list', 'customer-form', 'products', 'product-list', 'product-form', 'orders', 'order-list', 'order-form', 'order-details'], true)) {
+    if (in_array($page, ['login', 'index', 'home', 'forgot-password', 'reset-password', 'profile', 'profile-password', 'employees', 'employee-details', 'customers', 'customer-list', 'customer-form', 'products', 'product-list', 'product-form', 'orders', 'order-list', 'order-form', 'order-details'], true)) {
         continue;
     }
 

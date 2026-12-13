@@ -22,6 +22,49 @@ class UserRepository {
     return $user ?: null;
   }
 
+  public function findById($id) {
+    $st = $this->pdo->prepare(
+      'SELECT users.id, users.name, users.email, users.password, roles.name AS role
+       FROM users
+       JOIN roles ON roles.id = users.role_id
+       WHERE users.id = ? AND users.deleted_at IS NULL
+       LIMIT 1'
+    );
+    $st->execute([(int)$id]);
+    $user = $st->fetch();
+    return $user ?: null;
+  }
+
+  public function emailExistsForOtherUser($email, $userId) {
+    $st = $this->pdo->prepare(
+      'SELECT 1 FROM users
+       WHERE LOWER(email) = LOWER(?) AND id <> ? AND deleted_at IS NULL
+       LIMIT 1'
+    );
+    $st->execute([(string)$email, (int)$userId]);
+    return (bool)$st->fetchColumn();
+  }
+
+  public function updateProfile($userId, $name, $email) {
+    $st = $this->pdo->prepare(
+      'UPDATE users
+       SET name = ?, email = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND deleted_at IS NULL'
+    );
+    $st->execute([(string)$name, (string)$email, (int)$userId]);
+    return $this->findById($userId) !== null;
+  }
+
+  public function updatePassword($userId, $passwordHash) {
+    $st = $this->pdo->prepare(
+      'UPDATE users
+       SET password = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND deleted_at IS NULL'
+    );
+    $st->execute([(string)$passwordHash, (int)$userId]);
+    return $st->rowCount() > 0;
+  }
+
   public function create($name, $email, $hash, $role = 'utilisateur') {
     $roleAliases = [
       'utilisateur' => ['customer', 'utilisateur'],
