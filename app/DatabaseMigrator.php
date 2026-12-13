@@ -9,8 +9,7 @@ class DatabaseMigrator {
            token_hash CHAR(64) NOT NULL UNIQUE,
            expires_at DATETIME NOT NULL,
            used_at DATETIME NULL,
-           created_at DATETIME NOT NULL,
-           INDEX idx_password_reset_tokens_user (user_id),
+           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
          )'
       );
@@ -37,10 +36,6 @@ class DatabaseMigrator {
        )'
     );
     $pdo->exec(
-      'CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user
-       ON password_reset_tokens(user_id)'
-    );
-    $pdo->exec(
       'CREATE TABLE IF NOT EXISTS password_reset_requests (
          id INTEGER PRIMARY KEY AUTOINCREMENT,
          email_hash TEXT NOT NULL,
@@ -50,6 +45,41 @@ class DatabaseMigrator {
     $pdo->exec(
       'CREATE INDEX IF NOT EXISTS idx_password_reset_requests_email_time
        ON password_reset_requests(email_hash, requested_at)'
+    );
+  }
+
+  public static function migrateOrderStatusHistory(PDO $pdo) {
+    if (DB_DRIVER === 'mysql') {
+      $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS order_status_history (
+           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+           order_id BIGINT UNSIGNED NOT NULL,
+           old_status_id BIGINT UNSIGNED NOT NULL,
+           new_status_id BIGINT UNSIGNED NOT NULL,
+           user_id BIGINT UNSIGNED NOT NULL,
+           changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+           FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+           FOREIGN KEY (old_status_id) REFERENCES order_statuses(id) ON DELETE RESTRICT,
+           FOREIGN KEY (new_status_id) REFERENCES order_statuses(id) ON DELETE RESTRICT,
+           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+         )'
+      );
+      return;
+    }
+
+    $pdo->exec(
+      'CREATE TABLE IF NOT EXISTS order_status_history (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         order_id INTEGER NOT NULL,
+         old_status_id INTEGER NOT NULL,
+         new_status_id INTEGER NOT NULL,
+         user_id INTEGER NOT NULL,
+         changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+         FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+         FOREIGN KEY (old_status_id) REFERENCES order_statuses(id) ON DELETE RESTRICT,
+         FOREIGN KEY (new_status_id) REFERENCES order_statuses(id) ON DELETE RESTRICT,
+         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+       )'
     );
   }
 

@@ -59,6 +59,7 @@ class OrderController {
       Flight::render('auth/orders/order-details', [
         'order' => null,
         'items' => [],
+        'statusHistory' => [],
         'error' => 'Identifiant de commande invalide.',
       ]);
       return;
@@ -90,10 +91,24 @@ class OrderController {
        ORDER BY ol.id'
     );
     $statement->execute([':order_id' => $orderId]);
+    $history = $pdo->prepare(
+      'SELECT old_status.label AS old_status,
+              new_status.label AS new_status,
+              users.name AS changed_by,
+              history.changed_at
+       FROM order_status_history history
+       JOIN order_statuses old_status ON old_status.id = history.old_status_id
+       JOIN order_statuses new_status ON new_status.id = history.new_status_id
+       JOIN users ON users.id = history.user_id
+       WHERE history.order_id = :order_id
+       ORDER BY history.changed_at ASC, history.id ASC'
+    );
+    $history->execute([':order_id' => $orderId]);
 
     Flight::render('auth/orders/order-details', [
       'order' => $order,
       'items' => $statement->fetchAll(),
+      'statusHistory' => $history->fetchAll(),
       'error' => '',
     ]);
   }
@@ -237,7 +252,7 @@ class OrderController {
       $oldReservedQuantities = [];
       if ($orderId !== null) {
         $existingOrder = $pdo->prepare(
-          'SELECT o.id, os.name AS status_name
+          'SELECT o.id, o.status_id, os.name AS status_name
            FROM orders o
            JOIN order_statuses os ON os.id = o.status_id
            WHERE o.id = :id' . self::activeOrderClause('o')
@@ -248,6 +263,24 @@ class OrderController {
           $pdo->rollBack();
           ErrorController::showNotFound('Cette commande n’existe plus.');
           return;
+        }
+
+        $previousStatusId = (int)$existingOrderData['status_id'];
+        if ($previousStatusId !== $statusId) {
+          if (!self::canManageOrders()) {
+            $pdo->rollBack();
+            $formValues['status_id'] = (string)$previousStatusId;
+            Flight::response()->status(403);
+            self::renderForm(['status_id' => 'Seul un gestionnaire ou un administrateur peut changer le statut.'], $formValues);
+            return;
+          }
+          if (!OrderStatusTransition::allows($existingOrderData['status_name'], $selectedStatusName)) {
+            $pdo->rollBack();
+            $formValues['status_id'] = (string)$previousStatusId;
+            Flight::response()->status(422);
+            self::renderForm(['status_id' => 'Cette transition de statut n’est pas autorisée.'], $formValues);
+            return;
+          }
         }
 
         $existingLines = $pdo->prepare(
@@ -417,6 +450,20 @@ class OrderController {
         $deleteLines = $pdo->prepare('DELETE FROM order_lines WHERE order_id = :order_id');
         $deleteLines->execute([':order_id' => $orderId]);
         $success = 'updated';
+
+        if ($previousStatusId !== $statusId) {
+          $history = $pdo->prepare(
+            'INSERT INTO order_status_history
+             (order_id, old_status_id, new_status_id, user_id)
+             VALUES (:order_id, :old_status_id, :new_status_id, :user_id)'
+          );
+          $history->execute([
+            ':order_id' => $orderId,
+            ':old_status_id' => $previousStatusId,
+            ':new_status_id' => $statusId,
+            ':user_id' => (int)$_SESSION['user_id'],
+          ]);
+        }
       }
 
       $line = $pdo->prepare(
@@ -721,10 +768,36 @@ class OrderController {
     $productQuery->execute($productParameters);
     $products = $productQuery->fetchAll();
 
+    $currentStatus = null;
+    $statusOptions = $statuses;
+    $canChangeStatus = !empty($values['id']) && self::canManageOrders();
+    if (!empty($values['id'])) {
+      $currentStatusQuery = $pdo->prepare(
+        'SELECT os.id, os.name, os.label
+         FROM orders o
+         JOIN order_statuses os ON os.id = o.status_id
+         WHERE o.id = :id' . self::activeOrderClause('o')
+      );
+      $currentStatusQuery->execute([':id' => (int)$values['id']]);
+      $currentStatus = $currentStatusQuery->fetch() ?: null;
+      if ($canChangeStatus && $currentStatus !== null) {
+        $allowedNames = array_merge(
+          [$currentStatus['name']],
+          OrderStatusTransition::allowedNext($currentStatus['name'])
+        );
+        $statusOptions = array_values(array_filter($statuses, function ($status) use ($allowedNames) {
+          return in_array($status['name'], $allowedNames, true);
+        }));
+      }
+    }
+
     Flight::render('auth/orders/order-form', [
       'customers' => $customers,
       'products' => $products,
       'statuses' => $statuses,
+      'statusOptions' => $statusOptions,
+      'currentStatus' => $currentStatus,
+      'canChangeStatus' => $canChangeStatus,
       'errors' => $errors,
       'values' => $values,
       'csrfToken' => $_SESSION['orders_csrf_token'],

@@ -2,6 +2,7 @@ PRAGMA foreign_keys = ON;
 
 -- On supprime dans l'ordre inverse des dépendances.
 DROP TABLE IF EXISTS order_lines;
+DROP TABLE IF EXISTS order_status_history;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS order_statuses;
 DROP TABLE IF EXISTS products;
@@ -40,11 +41,10 @@ CREATE TABLE password_reset_tokens (
   user_id    INTEGER NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
   expires_at TEXT NOT NULL,
-  used_at    TEXT DEFAULT NULL,
-  created_at TEXT NOT NULL,
+  used_at    TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
-CREATE INDEX idx_password_reset_tokens_user ON password_reset_tokens(user_id);
 
 CREATE TABLE password_reset_requests (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -112,6 +112,19 @@ CREATE TABLE orders (
     ON UPDATE CASCADE ON DELETE RESTRICT,
   FOREIGN KEY (status_id) REFERENCES order_statuses(id)
     ON UPDATE CASCADE ON DELETE RESTRICT
+);
+
+CREATE TABLE order_status_history (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id      INTEGER NOT NULL,
+  old_status_id INTEGER NOT NULL,
+  new_status_id INTEGER NOT NULL,
+  user_id       INTEGER NOT NULL,
+  changed_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+  FOREIGN KEY (old_status_id) REFERENCES order_statuses(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+  FOREIGN KEY (new_status_id) REFERENCES order_statuses(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
 CREATE TABLE order_lines (
